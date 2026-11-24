@@ -1,0 +1,17 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+indent_size = 2
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+# Python nach PEP 8 mit 4 Leerzeichen (tools/sim.py)
+[*.py]
+indent_size = 4
+
+# Zeilenumbrüche mit zwei Leerzeichen am Ende sind in Markdown Absicht
+[*.md]
+trim_trailing_whitespace = false

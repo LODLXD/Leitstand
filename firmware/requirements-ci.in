@@ -1,0 +1,3 @@
+# Werkzeug zum Bauen und Testen der Firmware in der CI.
+# Lock neu erzeugen: siehe Kopf von requirements-ci.txt
+platformio==6.2.0

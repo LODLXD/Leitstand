@@ -1,0 +1,43 @@
+# Produkt: Leitstand
+
+> Stand 24.11.2026, abgeleitet aus [FIRMWARE.md](FIRMWARE.md). Was dort nicht steht, ist unten als offen markiert.
+
+## Was es ist
+
+Ein Bedienpult für den Schreibtisch, das am Mac hängt. Es zeigt, woran gerade gearbeitet wird (Projekt und Zeit), wie es den KI-Agents geht und wann einer wartet. Mit echten Tasten und einem Drehrad steuert man das, ohne das Fenster zu wechseln.
+
+## Teile
+
+| Teil | Aufgabe |
+|---|---|
+| Display 4,3" quer | aktuelles Projekt mit Zeit, Projektliste, Übersicht, Agent-Verlauf, Modellwahl, kritische Freigabe |
+| Drehrad mit Drucktaster und LED-Ring | blättern, wählen, Übersicht. Der Ring zeigt Projektfarbe und Zustand |
+| 6 Slot-Tasten mit LED | ein Slot pro Agent. Farbe = Zustand (arbeitet, wartet, fertig, Fehler, frei) |
+| ✓ ✗ ✎ | bestätigen, ablehnen, korrigieren |
+| MODE | Modell wählen |
+| Dock mit 2 LEDs | Platz für den Sicherheitsschlüssel, nötig für kritische Freigaben |
+| Piepser | Klick, Agent wartet, kritische Freigabe |
+
+## Aufteilung
+
+```mermaid
+flowchart LR
+  subgraph Gerät
+    FW[Firmware ESP32-S3]
+  end
+  subgraph Mac
+    HS[Companion Hammerspoon]
+  end
+  FW -- Events: Tasten, Rad --> HS
+  HS -- state, beep, brightness --> FW
+```
+
+- **Firmware** (`firmware/`): Eingaben melden, anzeigen, LEDs, Töne. Keine Logik. Details in [FIRMWARE.md](FIRMWARE.md).
+- **Companion** (`companion/hammerspoon/`, kommt nach der Firmware): Projekte, Zeiten, Agents, was ein Tastendruck bedeutet. Vorgabe für das Drehrad in FIRMWARE.md, Abschnitt 8.
+- **Protokoll** dazwischen: [PROTOCOL.md](PROTOCOL.md).
+
+## Offen
+
+- Woher der Companion Projekte, Zeiten und Agent-Zustände bekommt
+- Was ✓ und ✎ außerhalb von `critical` konkret auslösen
+- Gehäuse, Dock-Mechanik, Verdrahtungsplan

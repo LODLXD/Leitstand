@@ -1,0 +1,357 @@
+# Firmware: Auftrag und Spezifikation
+
+Dieses Dokument ist der Arbeitsauftrag für die Firmware des Leitstands. Es enthält alles, was man braucht, um sie ohne Rückfragen zu bauen: Hardware, Pinbelegung, Display-Protokoll, Aufbau des Codes, Bedienlogik und Meilensteine mit Abnahmekriterien.
+
+Vorher lesen: `CLAUDE.md`, `docs/SPEC.md`, `docs/PROTOCOL.md`.
+
+---
+
+## 0. Getroffene Annahmen (änderbar)
+
+Diese Punkte waren offen und sind hier vorläufig festgelegt. Wenn Aaron etwas anderes will, hier ändern und `docs/DECISIONS.md` ergänzen.
+
+| Thema | Festlegung |
+|---|---|
+| Display-Ausrichtung | **quer, 480 × 272** |
+| Piepser | an, mit drei Mustern, per Kommando abschaltbar |
+| Drehrad lang drücken | **Übersicht** (Tag/Woche/Monat), kein Einstellungsmenü |
+| Lizenz / Marlin-Code | **eigener DWIN-Treiber.** Marlin (GPL) nur als Referenz lesen, keinen Code kopieren |
+
+---
+
+## 1. Grundprinzip
+
+**Das Gerät ist dumm.** Die Firmware
+
+- meldet Tasten, Drehrad und Drucktaster als Events an den Mac,
+- zeichnet auf dem Display, was der Mac im `state`-Kommando schickt,
+- setzt die LEDs nach dem `state`,
+- piept auf Kommando.
+
+**Keine Projektlogik, keine Zeiten, keine Menüs im ESP.** Welche Ansicht gezeigt wird und was ein Drehen bedeutet, entscheidet der Mac (Hammerspoon). Einzige Ausnahmen, die die Firmware selbst zeigt: Startbildschirm und "Nicht verbunden".
+
+Warum: Die Firmware soll man selten flashen müssen. Alles, was sich oft ändert, liegt auf dem Mac.
+
+---
+
+## 2. Hardware
+
+| Teil | Details |
+|---|---|
+| Mikrocontroller | ESP32-S3-DevKitC-1 **N16R8** (Arceli), 16 MB Flash, 8 MB Octal-PSRAM |
+| Display | **DWIN DMT48270C043_04WN** aus dem Ender 3 V2, 4,3", 480 × 272, eigener Prozessor (T5UIC1), Ansteuerung per UART |
+| Drehrad | Encoder mit Drucktaster auf der Display-Platine (A, B, ENT), elektrisch direkt am ESP |
+| Piepser | auf der Display-Platine, direkt am ESP |
+| Tasten | 10 Titan-Switches (Roccat Vulcan), gegen GND |
+| LEDs | 24 × WS2812B in einer Kette, über Pegelwandler 74AHCT125 |
+| Verbindung zum Mac | **natives USB** des ESP32-S3 (USB-CDC), Buchse "USB", nicht "COM" |
+
+---
+
+## 3. Pinbelegung
+
+**Nicht verwenden:** GPIO 19/20 (natives USB), **26 bis 37** (Flash und PSRAM beim N16R8, Benutzung führt zu Abstürzen), 0/3/45/46 (Boot-Pins), 43/44 (UART0, hängt am COM-Chip und bekommt Boot-Meldungen), 48 und evtl. 38 (Onboard-RGB-LED, je nach Board-Version).
+
+| Funktion | GPIO | Hinweis |
+|---|---|---|
+| Encoder A | 4 | `INPUT_PULLUP` |
+| Encoder B | 5 | `INPUT_PULLUP` |
+| Encoder-Drucktaster (ENT) | 6 | `INPUT_PULLUP`, aktiv LOW |
+| Piepser | 7 | Ausgang, erst `digitalWrite` testen; nur Klicken → passiver Piepser, dann `ledcWriteTone` |
+| DWIN: ESP sendet (TX) → Display RX | 8 | UART1 |
+| DWIN: ESP empfängt (RX) ← Display TX | 9 | UART1 |
+| Slot 1 bis 6 | 13, 14, 15, 16, 17, 18 | `INPUT_PULLUP`, aktiv LOW |
+| ✓ Bestätigen | 21 | `INPUT_PULLUP` |
+| ✗ Ablehnen | 39 | `INPUT_PULLUP` |
+| ✎ Korrektur | 40 | `INPUT_PULLUP` |
+| MODE | 41 | `INPUT_PULLUP` |
+| LED-Daten | 47 | über 74AHCT125 und 330 Ω zur ersten LED |
+| Reserve | 1, 2, 10, 11, 12, 42 | |
+
+Display-Stecker: VCC an **5 V**, GND an GND. Die UART-Pegel des Displays sind 3,3 V, also direkt verbinden, ohne Pegelwandler. TX und RX über Kreuz: Display-TX an ESP-RX (GPIO 9), Display-RX an ESP-TX (GPIO 8).
+
+```cpp
+// Serial1 for the DWIN display
+Serial1.begin(115200, SERIAL_8N1, /*rx=*/9, /*tx=*/8);
+```
+
+---
+
+## 4. Das DWIN-Display (T5UIC1-Befehlssatz)
+
+### 4.1 Grundlagen
+
+- UART **115200 Baud, 8N1**
+- Jeder Befehl ist ein Rahmen:
+  ```
+  AA  <Befehl>  <Daten …>  CC 33 C3 3C
+  ```
+- 16-Bit-Werte (Koordinaten, Farben) werden **High-Byte zuerst** gesendet
+- Farben sind **RGB565**: `((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)`
+- **Nach dem Zeichnen muss "Update" gesendet werden**, sonst erscheint nichts
+
+### 4.2 Befehle
+
+Quelle: DWIN-Doku "DGUS DWIN T5UIC1" (im Repo `mriscoc/Ender3V2S1` unter `docs/`) und Marlin `Marlin/src/lcd/e3v2/common/dwin_api.cpp`. **Marlin ist GPL: nur lesen, nicht kopieren.** Die Byte-Folgen beim ersten Test am echten Display prüfen.
+
+| Funktion | Befehl | Daten |
+|---|---|---|
+| Handshake | `00` | keine. Antwort: `AA 00 4F 4B CC 33 C3 3C` ("OK") |
+| Hintergrundlicht | `30` | 1 Byte Helligkeit, ca. `0x1F` bis `0xFF` |
+| Ausrichtung | `34` | `5A A5` + 1 Byte: 0 = 0°, 1 = 90°, 2 = 180°, 3 = 270° |
+| Update (anzeigen) | `3D` | keine |
+| Bildschirm löschen | `01` | Farbe (2 Byte) |
+| Linie | `03` | Farbe, xStart, yStart, xEnd, yEnd (je 2 Byte) |
+| Rechteck | `05` | Modus (1 Byte: 0 = Rahmen, 1 = gefüllt, 2 = XOR), Farbe, xStart, yStart, xEnd, yEnd |
+| Text | `11` | 1 Byte Flags+Größe, Textfarbe, Hintergrundfarbe, x, y, dann ASCII-Bytes |
+
+**Text-Flags-Byte:** `(widthAdjust << 7) | (showBackground << 6) | size`
+
+| `size` | Schrift (B × H in Pixeln) |
+|---|---|
+| 0x00 | 6 × 12 |
+| 0x01 | 8 × 16 |
+| 0x02 | 10 × 20 |
+| 0x03 | 12 × 24 |
+| 0x04 | 14 × 28 |
+| 0x05 | 16 × 32 |
+| 0x06 | 20 × 40 |
+| 0x07 | 24 × 48 |
+| 0x08 | 28 × 56 |
+| 0x09 | 32 × 64 |
+
+Mit `showBackground = 1` wird hinter dem Text die Hintergrundfarbe gemalt. **So lassen sich Werte überschreiben, ohne vorher ein Rechteck zu löschen.** Für sich ändernde Werte (Timer) immer so zeichnen.
+
+**Beispiel:** "Hallo" in Weiß auf Schwarz, Schrift 8×16, an Position (10, 20):
+```
+AA 11 41 FF FF 00 00 00 0A 00 14 48 61 6C 6C 6F CC 33 C3 3C
+```
+
+### 4.3 Wichtige Eigenheiten
+
+- **Schriften liegen im Display**, nicht im ESP. Nur ASCII, **keine Umlaute** in der Standard-Schrift. Darum `ä→ae`, `ö→oe`, `ü→ue`, `ß→ss` in der Firmware umwandeln, bevor der Text gesendet wird.
+- **Tempo:** 115200 Baud ≈ 11 KB/s. Ein voller Neuaufbau mit vielen Elementen dauert sichtbar. Deshalb:
+  - Beim Ansichtswechsel einmal komplett neu zeichnen
+  - Danach **nur geänderte Elemente** neu zeichnen (vorher/nachher vergleichen)
+  - Pro Durchlauf nur einmal `Update` senden
+- **Ausrichtung:** Im Drucker lief das Display hochkant. Beim Start `34 5A A5 <dir>` senden, damit es quer ist. Welcher Wert (1 oder 3) richtig ist, beim ersten Test ausprobieren.
+- **Strom:** Mit voller Helligkeit 200 bis 300 mA. Standard-Helligkeit auf ca. 50 % setzen.
+- **Display antwortet nicht:** Wenn der Handshake fehlschlägt, im Abstand von 1 s erneut versuchen. Tasten und LEDs laufen trotzdem weiter.
+
+---
+
+## 5. Aufbau des Codes
+
+PlatformIO, Arduino-Framework. Code, Bezeichner und Kommentare auf **Englisch**.
+
+```
+firmware/
+├── platformio.ini
+└── src/
+    ├── main.cpp       setup(), loop(): ruft die Module nacheinander auf, nichts blockiert
+    ├── config.h       Pins, Konstanten (Entprellzeit, Langdruck-Schwelle, Helligkeiten)
+    ├── protocol.*     JSON-Zeilen über USB-CDC lesen/schreiben (ArduinoJson)
+    ├── dwin.*         Low-Level-Treiber: Rahmen bauen, Befehle aus Abschnitt 4.2
+    ├── ui.*           Ansichten aus dem State zeichnen, nur Änderungen neu
+    ├── input.*        10 Tasten + Encoder + ENT: Entprellung, kurz/lang, Rastungen
+    ├── leds.*         WS2812B-Kette (FastLED oder Adafruit_NeoPixel), Animationen
+    └── beeper.*       Tonmuster, nicht blockierend
+```
+
+`platformio.ini`:
+```ini
+[env:leitstand]
+platform = espressif32
+board = esp32-s3-devkitc-1
+framework = arduino
+board_build.arduino.memory_type = qio_opi
+build_flags =
+  -DARDUINO_USB_CDC_ON_BOOT=1
+  -DARDUINO_USB_MODE=1
+monitor_speed = 115200
+lib_deps =
+  bblanchon/ArduinoJson@^7
+  fastled/FastLED@^3.7
+```
+
+**Regeln:**
+- **Nichts blockiert.** Kein `delay()` in der Hauptschleife. Animationen (Pulsieren, Blinken) und Töne laufen über `millis()`.
+- Encoder per Interrupt oder schneller Abfrage, **ein Event pro Rastung**
+- Entprellung Tasten 20 ms. Kurz < 500 ms, lang ≥ 500 ms. Das Event wird beim **Loslassen** gesendet (kurz) bzw. **beim Erreichen von 500 ms** (lang, nur einmal).
+- Ungültiges JSON verwerfen, nie abstürzen. Unbekannte Felder ignorieren.
+- LED-Helligkeit **hart auf max. 20 %** begrenzen (Strombudget USB), unabhängig vom Kommando
+
+---
+
+## 6. Protokoll mit dem Mac
+
+Vollständig in `docs/PROTOCOL.md`. Hier das Wichtigste und die Erweiterungen für das DWIN-Display.
+
+**Gerät → Mac:**
+```json
+{"evt":"hello","fw":"0.1.0","proto":1,"display":"dwin480x272"}
+{"evt":"key","id":3,"press":"short"}
+{"evt":"knob","delta":1}
+{"evt":"knob","press":"long"}
+```
+Tasten-IDs: 1 bis 6 = Slots, 7 = ✓, 8 = ✗, 9 = ✎, 10 = MODE.
+
+**Mac → Gerät:**
+```json
+{"cmd":"state",
+ "view":"main",
+ "header":{"title":"Kliqtape","color":"#22c55e","time":"1:42h"},
+ "lines":[
+   {"text":"REWE-Report","right":"0:55h","style":"alert","note":"Agent 1 wartet"},
+   {"text":"Bachelorarbeit","right":"0:20h","style":"normal","note":""}
+ ],
+ "footer":"Agent 1 wartet auf dich",
+ "ring":{"color":"#22c55e","mode":"solid"},
+ "slots":["waiting","working","open","open","idle","idle"],
+ "fkeys":"on",
+ "dock":"present"}
+{"cmd":"beep","pattern":"click"}
+{"cmd":"brightness","display":60,"leds":20}
+{"cmd":"sound","on":false}
+{"cmd":"ping"}
+```
+
+---
+
+## 7. Ansichten (480 × 272, quer)
+
+Alle Maße in Pixeln. Hintergrund überall `#0D1014`.
+
+### 7.1 `main` und `preview`
+
+```
+┌────────────────────────────────────────────────────────┐ y=0
+│▌ Kliqtape                                    1:42h      │ Header 0..60
+│▌                                                        │ Projektfarbe als Balken links (8 px)
+├────────────────────────────────────────────────────────┤ y=60
+│  REWE-Report                                 0:55h      │ Zeile 1  y=70   (10×20)
+│  Agent 1 wartet                                         │ Notiz    y=94   (8×16, gedimmt)
+│  Bachelorarbeit                              0:20h      │ Zeile 2  y=124
+│                                                         │
+│  …                                                      │ max. 4 Zeilen, Abstand 54 px
+├────────────────────────────────────────────────────────┤ y=240
+│ Agent 1 wartet auf dich                                 │ Footer 240..272 (8×16)
+└────────────────────────────────────────────────────────┘ y=272
+```
+
+- **Header:** Titel in 16×32 bei (20, 14), Zeit rechtsbündig in 16×32. Linker Balken 8 px breit in `header.color`.
+- **Zeilen:** `text` in 10×20, `right` rechtsbündig. `note` darunter in 8×16.
+- **Stile:** `active` = Weiß + Balken links in Projektfarbe, `alert` = Orange `#F59E0B`, `normal` = Hellgrau `#C2C6CC`, `muted` = Grau `#6B7178`
+- **preview:** Die angewählte Zeile hat `style:"active"` und einen hellen Hintergrund `#1B2229`
+- Rechtsbündig: `x = 480 - 20 - len(text) * zeichenbreite`
+
+### 7.2 `overview`
+
+Header mit "Heute", "Woche" oder "Monat". Zeilen wie `main`, zusätzlich ein Balken pro Zeile, Länge proportional zu `bar` (0 bis 100) aus den Zeilendaten: `{"text":"Kliqtape","right":"4:10h","bar":80,"color":"#22c55e"}`.
+
+### 7.3 `insights`
+
+Header = Agent-Name. Zeilen = letzte Aktionen, `right` = Uhrzeit. Footer = Laufzeit.
+
+### 7.4 `mode`
+
+Header "Modell wählen". Zeilen = Modelle, aktuell gewähltes als `active`. Footer "Rad: wählen · Drücken: übernehmen · MODE: abbrechen".
+
+### 7.5 `critical`
+
+- Rahmen 6 px in Lila `#7F77DD` rundum
+- Header: "Kritische Freigabe" in Lila
+- Zeile 1: Projekt und Agent (10×20)
+- Zeile 2 und 3: die Aktion in **großer Schrift** (16×32), z.B. `git push` / `origin main`
+- Footer: "Stick beruehren · Ablehnen mit X"
+- Dock-LEDs pulsieren lila (das schickt der Mac über `dock:"touch"`)
+
+### 7.6 Lokale Ansichten der Firmware
+
+- **`boot`:** beim Start: "LEITSTAND" groß in der Mitte, darunter Firmware-Version. Bis zum ersten `state`.
+- **`offline`:** wenn 5 s kein Kommando kam: "Nicht verbunden" in der Mitte, LED-Ring dimmt auf 5 % Weiß. Beim nächsten Kommando sofort zurück.
+
+---
+
+## 8. Bedienlogik des Drehrads
+
+Die Firmware meldet nur `knob`-Events. **Was sie bewirken, entscheidet der Mac.** Diese Tabelle ist die Vorgabe für den Companion (`companion/hammerspoon/`) und zum Verständnis hier dokumentiert.
+
+| Situation | Drehen | Kurz drücken | Lang drücken |
+|---|---|---|---|
+| **main** | Vorschau auf nächstes/vorheriges Projekt | — | Übersicht |
+| **preview** | weiter blättern; nach 3 s ohne Bewegung zurück zu `main` | Projekt aktivieren, Piepser `click` | abbrechen |
+| **overview** | Heute ↔ Woche ↔ Monat | zurück | zurück |
+| **insights** | durch Aktionen scrollen | zurück | zurück |
+| **mode** | Modell wählen | übernehmen, Piepser `click` | abbrechen |
+| **critical** | **ignoriert** | **ignoriert** | **ignoriert** |
+
+**Kritische Freigaben gehen ausschließlich über den Sicherheitsschlüssel**, nie über Rad oder Tasten (außer ✗ zum Ablehnen). Siehe `docs/SECURITY.md`.
+
+---
+
+## 9. LEDs
+
+| Index | LEDs | Gesteuert über |
+|---|---|---|
+| 0 bis 11 | Ring ums Drehrad | `ring.color`, `ring.mode` (`solid`, `pulse`, `flash`, `off`) |
+| 12 bis 17 | Slots 1 bis 6 | `slots[]` |
+| 18 bis 21 | ✓ ✗ ✎ MODE | `fkeys`: `on` = feste Farben Grün/Rot/Gelb/Blau gedimmt, `off` |
+| 22 bis 23 | Dock | `dock`: `empty` aus, `present` Weiß gedimmt, `touch` Lila pulsierend |
+
+Slot-Farben: `working` Blau `#3B82F6`, `waiting` Orange `#F59E0B`, `done`/`open` Grün `#22C55E`, `error` Rot `#EF4444`, `idle` aus.
+
+`pulse` = Sinus, Periode 1,5 s. `flash` = einmal kurz aufleuchten (300 ms), dann zurück.
+
+---
+
+## 10. Piepser
+
+| Muster | Ton |
+|---|---|
+| `click` | 1 × 15 ms |
+| `double` | 2 × 60 ms, 80 ms Pause (Agent wartet) |
+| `long` | 1 × 400 ms (kritische Freigabe) |
+
+`{"cmd":"sound","on":false}` schaltet alle Töne ab, bis zum nächsten `on:true` oder Neustart.
+
+---
+
+## 11. Meilensteine mit Abnahme
+
+Immer ein Meilenstein nach dem anderen. Jeder endet mit einem Commit (Conventional Commits, Englisch) und einem Häkchen in `docs/ROADMAP.md`.
+
+**M1: Display lebt**
+- Handshake, Ausrichtung quer, Bildschirm löschen, Text in drei Größen, Update
+- Abnahme: Beim Start erscheint der `boot`-Bildschirm. Über USB-Serial kommt `hello`.
+
+**M2: Eingaben**
+- 10 Tasten, Encoder, ENT mit Entprellung und kurz/lang
+- Abnahme: Jede Taste und jede Rastung erzeugt genau ein Event im Serial-Monitor. Drehrichtung stimmt (im Uhrzeigersinn = +1).
+
+**M3: LEDs und Piepser**
+- Kette mit 24 LEDs, Helligkeitsgrenze, `pulse`/`flash`, drei Tonmuster
+- Abnahme: Testmuster läuft durch alle LEDs. Strom bei Weiß unter 0,4 A.
+
+**M4: Protokoll und Ansichten**
+- `state` vollständig parsen, alle Ansichten aus Abschnitt 7, nur Änderungen neu zeichnen
+- `offline` nach 5 s
+- Abnahme: Mit `tools/sim.py` (siehe unten) lassen sich alle Ansichten durchschalten. Ein Timer-Update pro Sekunde flackert nicht.
+
+**M5: Härtung**
+- Ungültiges JSON, zu lange Zeilen, unbekannte Felder, Display abgesteckt, USB neu eingesteckt
+- Abnahme: Nichts davon bringt das Gerät zum Absturz. Nach Wiedereinstecken kommt `hello`.
+
+### Testwerkzeug
+
+Zusätzlich `tools/sim.py` (Python, `pyserial`) anlegen: verbindet sich mit `/dev/cu.usbmodem*`, zeigt eingehende Events, und schickt per Tastendruck Beispiel-States für jede Ansicht. Damit lässt sich die Firmware ohne Hammerspoon testen.
+
+---
+
+## 12. Was nicht in die Firmware gehört
+
+- Projektnamen, Zeiten, Timer-Logik
+- Entscheidung, was Drehen bedeutet
+- Wissen über Agents, Apps, Fenster
+- Netzwerk (WLAN/Bluetooth bleiben aus)
+- Speichern von Daten im Flash (außer evtl. Helligkeit)
