@@ -1,6 +1,6 @@
 #include <unity.h>
 
-#include "color.h"
+#include "color_util.h"
 
 void setUp() {}
 void tearDown() {}

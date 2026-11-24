@@ -2,6 +2,28 @@
 
 Kurz und datiert. Neue Einträge oben. Wer eine Entscheidung ändert, schreibt einen neuen Eintrag und verweist auf den alten.
 
+## 2026-11-24: Erster Test am Gerät
+
+- **Ausrichtung `0`.** Mit `1` (Annahme aus FIRMWARE.md) stand das Bild hochkant und war rechts abgeschnitten, weil Marlin das Panel genau damit hochkant betreibt. Das Panel ist von Haus aus quer, `0` passt. `2` wäre quer und um 180° gedreht.
+- **Eigene Build-Umgebung `leitstand-xmc-a` für unser Board.** Auf dem ESP32-S3-Board (Nachbau, verkauft als N16R8) sitzt ein Flash-Chip XMC XM25QH128A (JEDEC-ID `20 70 18`). Der Bootloader von ESP-IDF (seit v4.4) erkennt XMC am Code `0x20`, akzeptiert danach aber nur die C-Serie und startet sonst endlos neu (`XMC flash startup fail`). `scripts/xmc_a_bootloader.py` patcht im mitgelieferten Bootloader nur die Funktion `bootloader_flash_xmc_startup`, sodass sie sofort `ESP_OK` liefert, und prüft vorher, ob an der Stelle der erwartete Code steht. Der Chip kann außerdem kein QIO (`Failed to set QIE bit`), darum läuft diese Umgebung in DIO. Die Standard-Umgebung `leitstand` bleibt für Original-Boards unverändert. Die CI baut beide.
+- **Display an GPIO 8/9, nicht an den Pins mit der Beschriftung TX/RX.** Die beschrifteten Pins sind GPIO 43/44 (UART0) und hängen am USB-Chip der COM-Buchse. Beim ersten Anschluss steckten die Adern dort, das Display hat dann geantwortet, aber nicht an den vorgesehenen Pins.
+
+## 2026-11-24: Festlegungen beim Bau der UI (0.2.0)
+
+Punkte, die FIRMWARE.md offen ließ oder die sich beim Bauen ergeben haben. Alle änderbar.
+
+- **Fehlende Felder im `state` bekommen Standardwerte**, sie behalten nicht den alten Wert. Ein `state` beschreibt das Gerät vollständig, das macht das Verhalten vorhersehbar. Unbekannte Werte (z. B. `"view":"warp"`) gelten wie fehlende.
+- **Vier Zeilen rücken zusammen.** Vier Zeilen mit Notiz passen mit 54 px Abstand nicht über den Footer (die letzte endet bei y=272). Bis drei Zeilen gilt FIRMWARE.md (y=70, Abstand 54), bei vier: y=64, Abstand 44.
+- **Längste Zeile vom Mac: 2048 Byte.** Längere Zeilen werden komplett verworfen, nicht abgeschnitten. Ein voller `state` hat etwa 700 Byte.
+- **Kein `pong`.** `ping` hält nur die Verbindung wach. Ob der Mac das Gerät hört, sieht er an den Events und am `hello`.
+- **Offline:** Ring 5 % weiß, alle anderen LEDs aus, weil alte Agent-Zustände sonst falsch informieren.
+- **Flash:** Der Ring leuchtet 300 ms in der Flash-Farbe und kehrt dann zu Farbe und Modus von vorher zurück. Ein weiterer `state` mit demselben Flash löst keinen neuen aus.
+- **Neu zeichnen:** Ändert sich in einer Zeile genau ein Text, wird nur er neu gezeichnet, mit Hintergrund und mit Leerzeichen auf die alte Länge aufgefüllt. Bei mehreren Änderungen oder neuem Aufbau wird der Bereich neu gezeichnet. Andere Ansicht oder Zeilenzahl: ganzes Bild.
+- **UART1 mit 4 KB Sendepuffer.** Ein ganzes Bild passt hinein, Zeichnen wartet also nie auf die Leitung. Ist weniger als die Hälfte frei, verschiebt sich das Zeichnen um einen Schleifendurchlauf.
+- **Ausrichtung `1` (90°) als Startwert**, Piepser als aktiver Piepser. Beides muss am echten Gerät geprüft werden (`config.h`).
+- Trennlinien unter dem Header und über dem Footer in `#252C34`. `·` wird auf dem Display zu `-`.
+- Eigene Quelldateien dürfen nicht wie Header von Bibliotheken heißen: FastLED bringt selbst eine `color.h` mit, darum heißt unsere `color_util.h`.
+
 ## 2026-11-24: Sicherheitsschlüssel, Schutz in `critical`
 
 - In `critical` sendet die Firmware **nur** ✗ (Taste 8). Drehrad, ENT, ✓ und die übrigen Tasten erzeugen dort kein Event. Das ersetzt die frühere Regel aus "Das Gerät ist dumm", nach der nur der Mac filtert: Kritische Freigaben gehen ausschließlich über den Stick, und doppelt hält besser.
