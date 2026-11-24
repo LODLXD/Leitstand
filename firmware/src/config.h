@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stddef.h>
 #include <stdint.h>
 
 // Pin map and tuning constants, see docs/FIRMWARE.md sections 3, 5 and 9.
@@ -49,5 +50,22 @@ constexpr uint32_t OFFLINE_TIMEOUT_MS = 5000;
 constexpr uint32_t DWIN_HANDSHAKE_RETRY_MS = 1000;
 // Full brightness draws 200..300 mA, so start at roughly half.
 constexpr uint8_t DWIN_DEFAULT_BACKLIGHT = 0x80;
+// In the printer the display ran upright. 1 (90 deg) or 3 (270 deg) makes it
+// landscape; which one is right has to be tried on the real display (M1).
+constexpr uint8_t DWIN_ROTATION = 1;
+// UART1 TX buffer: large enough for a full redraw (about 1 KB), so drawing
+// never waits for the 115200 baud line.
+constexpr size_t DWIN_TX_BUFFER = 4096;
+// Only start a redraw when this much TX space is free; otherwise try again on
+// the next loop pass.
+constexpr size_t DWIN_TX_RESERVE = 2048;
+
+// Longest accepted JSON line from the Mac; longer lines are dropped whole.
+constexpr size_t LINE_BUFFER = 2048;
+
+// Beeper type is unknown until tested (docs/FIRMWARE.md 3): an active beeper
+// sounds with a plain HIGH, a passive one only clicks and needs a tone.
+constexpr bool BEEPER_PASSIVE = false;
+constexpr uint32_t BEEPER_TONE_HZ = 2700;
 
 }  // namespace config
