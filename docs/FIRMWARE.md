@@ -50,7 +50,7 @@ Warum: Die Firmware soll man selten flashen müssen. Alles, was sich oft ändert
 
 ## 3. Pinbelegung
 
-**Nicht verwenden:** GPIO 19/20 (natives USB), **26 bis 37** (Flash und PSRAM beim N16R8, Benutzung führt zu Abstürzen), 0/3/45/46 (Boot-Pins), 43/44 (UART0, hängt am COM-Chip und bekommt Boot-Meldungen), 48 und evtl. 38 (Onboard-RGB-LED, je nach Board-Version).
+**Nicht verwenden:** GPIO 19/20 (natives USB), **26 bis 37** (Flash und PSRAM beim N16R8, Benutzung führt zu Abstürzen), 0/3/45/46 (Boot-Pins), 43/44 (UART0, auf dem Board mit **TX/RX** beschriftet, hängt am COM-Chip und bekommt Boot-Meldungen; das Display gehört trotzdem an 8/9), 48 und evtl. 38 (Onboard-RGB-LED, je nach Board-Version).
 
 | Funktion | GPIO | Hinweis |
 |---|---|---|
@@ -134,7 +134,7 @@ AA 11 41 FF FF 00 00 00 0A 00 14 48 61 6C 6C 6F CC 33 C3 3C
   - Beim Ansichtswechsel einmal komplett neu zeichnen
   - Danach **nur geänderte Elemente** neu zeichnen (vorher/nachher vergleichen)
   - Pro Durchlauf nur einmal `Update` senden
-- **Ausrichtung:** Im Drucker lief das Display hochkant. Beim Start `34 5A A5 <dir>` senden, damit es quer ist. Welcher Wert (1 oder 3) richtig ist, beim ersten Test ausprobieren.
+- **Ausrichtung:** Das Panel ist von Haus aus quer (480 × 272). Im Drucker hat Marlin es mit `1` hochkant gedreht (272 × 480). Für quer beim Start `34 5A A5 00` senden, `02` falls das Display umgekehrt eingebaut ist. Am Gerät geprüft am 24.11.2026: `0` passt.
 - **Strom:** Mit voller Helligkeit 200 bis 300 mA. Standard-Helligkeit auf ca. 50 % setzen.
 - **Display antwortet nicht:** Wenn der Handshake fehlschlägt, im Abstand von 1 s erneut versuchen. Tasten und LEDs laufen trotzdem weiter.
 
