@@ -19,4 +19,4 @@ Das ist keine Lücke, sondern dokumentiert:
 
 - **Die USB-Verbindung ist nicht abgesichert.** Wer am USB des Geräts hängt, kann beliebige Events schicken und beliebige Inhalte anzeigen lassen. Darum reicht kein Event vom Gerät, um etwas Kritisches freizugeben. Das geht nur über den Sicherheitsschlüssel, siehe [docs/SECURITY.md](docs/SECURITY.md).
 - **Kein Netzwerk.** WLAN und Bluetooth bleiben aus. Das Gerät ist nur per USB erreichbar.
-- Die Firmware speichert nichts im Flash (höchstens später die Helligkeit).
+- Die Firmware speichert nichts im Flash (höchstens später die Helligkeit), insbesondere **keine Schlüssel oder Geheimnisse**. Den Sicherheitsschlüssel prüft nur der Mac.

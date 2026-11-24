@@ -84,7 +84,7 @@ Alles läuft in einer nicht blockierenden Hauptschleife über `millis()`, ohne `
 
 ## Sicherheit
 
-Kritische Freigaben eines Agents (z. B. `git push origin main`) gehen **nur über einen Sicherheitsschlüssel** am Dock, nie über Drehrad oder Tasten. Die USB-Verbindung ist nicht abgesichert, darum darf kein Event vom Gerät allein reichen. Details in [docs/SECURITY.md](docs/SECURITY.md), Meldeweg für Lücken in [SECURITY.md](SECURITY.md).
+Kritische Freigaben eines Agents (z. B. `git push origin main`) gehen **nur über einen Sicherheitsschlüssel** am Dock, nie über Drehrad oder Tasten. Die USB-Verbindung ist nicht abgesichert, darum darf kein Event vom Gerät allein reichen. In der Ansicht `critical` sendet die Firmware zusätzlich nur noch ✗ zum Ablehnen. Den Stick erkennt nur der Mac, das Gerät speichert keine Geheimnisse. Details in [docs/SECURITY.md](docs/SECURITY.md), Meldeweg für Lücken in [SECURITY.md](SECURITY.md).
 
 ## Entwicklung
 

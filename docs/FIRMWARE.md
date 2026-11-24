@@ -28,7 +28,7 @@ Diese Punkte waren offen und sind hier vorläufig festgelegt. Wenn Aaron etwas a
 - setzt die LEDs nach dem `state`,
 - piept auf Kommando.
 
-**Keine Projektlogik, keine Zeiten, keine Menüs im ESP.** Welche Ansicht gezeigt wird und was ein Drehen bedeutet, entscheidet der Mac (Hammerspoon). Einzige Ausnahmen, die die Firmware selbst zeigt: Startbildschirm und "Nicht verbunden".
+**Keine Projektlogik, keine Zeiten, keine Menüs im ESP.** Welche Ansicht gezeigt wird und was ein Drehen bedeutet, entscheidet der Mac (Hammerspoon). Einzige Ausnahmen, die die Firmware selbst zeigt: Startbildschirm und "Nicht verbunden". Dazu kommt ein Schutz: In `critical` filtert sie Eingaben und piept beim Wechsel einmal (siehe 7.5).
 
 Warum: Die Firmware soll man selten flashen müssen. Alles, was sich oft ändert, liegt auf dem Mac.
 
@@ -202,14 +202,15 @@ Tasten-IDs: 1 bis 6 = Slots, 7 = ✓, 8 = ✗, 9 = ✎, 10 = MODE.
  "view":"main",
  "header":{"title":"Kliqtape","color":"#22c55e","time":"1:42h"},
  "lines":[
-   {"text":"REWE-Report","right":"0:55h","style":"alert","note":"Agent 1 wartet"},
-   {"text":"Bachelorarbeit","right":"0:20h","style":"normal","note":""}
+   {"text":"Wochenbericht","right":"0:55h","style":"alert","note":"Agent 1 wartet"},
+   {"text":"Gartenplaner","right":"0:20h","style":"normal","note":""}
  ],
  "footer":"Agent 1 wartet auf dich",
  "ring":{"color":"#22c55e","mode":"solid"},
  "slots":["waiting","working","open","open","idle","idle"],
  "fkeys":"on",
- "dock":"present"}
+ "dock":"present",
+ "window":{"label":"SSH Pi","remaining":"12 min"}}
 {"cmd":"beep","pattern":"click"}
 {"cmd":"brightness","display":60,"leds":20}
 {"cmd":"sound","on":false}
@@ -229,13 +230,13 @@ Alle Maße in Pixeln. Hintergrund überall `#0D1014`.
 │▌ Kliqtape                                    1:42h      │ Header 0..60
 │▌                                                        │ Projektfarbe als Balken links (8 px)
 ├────────────────────────────────────────────────────────┤ y=60
-│  REWE-Report                                 0:55h      │ Zeile 1  y=70   (10×20)
+│  Wochenbericht                               0:55h      │ Zeile 1  y=70   (10×20)
 │  Agent 1 wartet                                         │ Notiz    y=94   (8×16, gedimmt)
-│  Bachelorarbeit                              0:20h      │ Zeile 2  y=124
+│  Gartenplaner                                0:20h      │ Zeile 2  y=124
 │                                                         │
 │  …                                                      │ max. 4 Zeilen, Abstand 54 px
 ├────────────────────────────────────────────────────────┤ y=240
-│ Agent 1 wartet auf dich                                 │ Footer 240..272 (8×16)
+│ Agent 1 wartet auf dich              SSH Pi 12 min      │ Footer 240..272 (8×16)
 └────────────────────────────────────────────────────────┘ y=272
 ```
 
@@ -244,6 +245,7 @@ Alle Maße in Pixeln. Hintergrund überall `#0D1014`.
 - **Stile:** `active` = Weiß + Balken links in Projektfarbe, `alert` = Orange `#F59E0B`, `normal` = Hellgrau `#C2C6CC`, `muted` = Grau `#6B7178`
 - **preview:** Die angewählte Zeile hat `style:"active"` und einen hellen Hintergrund `#1B2229`
 - Rechtsbündig: `x = 480 - 20 - len(text) * zeichenbreite`
+- **Footer rechts:** Ist `window` gesetzt, steht rechtsbündig `label` und `remaining` (z. B. "SSH Pi 12 min") in Türkis `#14B8A6`, 8×16. Fehlt `window`, wird der Bereich geleert. Gilt in allen Ansichten mit Footer.
 
 ### 7.2 `overview`
 
@@ -265,6 +267,8 @@ Header "Modell wählen". Zeilen = Modelle, aktuell gewähltes als `active`. Foot
 - Zeile 2 und 3: die Aktion in **großer Schrift** (16×32), z.B. `git push` / `origin main`
 - Footer: "Stick beruehren · Ablehnen mit X"
 - Dock-LEDs pulsieren lila (das schickt der Mac über `dock:"touch"`)
+- **Beim Wechsel in `critical` piept die Firmware selbst einmal `long`**, ohne `beep`-Kommando. Nur beim Wechsel, nicht bei jedem weiteren `state` mit `critical`.
+- **Schutz in der Firmware:** Solange `critical` angezeigt wird, sendet die Firmware **keine** Events für Drehrad, ENT und ✓ (Taste 7) und auch keine für die übrigen Tasten. **Nur ✗ (Taste 8) wird gesendet**, damit man ablehnen kann. Das sichert zusätzlich zum Companion ab, der diese Events ebenfalls ignoriert.
 
 ### 7.6 Lokale Ansichten der Firmware
 
@@ -284,9 +288,9 @@ Die Firmware meldet nur `knob`-Events. **Was sie bewirken, entscheidet der Mac.*
 | **overview** | Heute ↔ Woche ↔ Monat | zurück | zurück |
 | **insights** | durch Aktionen scrollen | zurück | zurück |
 | **mode** | Modell wählen | übernehmen, Piepser `click` | abbrechen |
-| **critical** | **ignoriert** | **ignoriert** | **ignoriert** |
+| **critical** | **nicht gesendet** | **nicht gesendet** | **nicht gesendet** |
 
-**Kritische Freigaben gehen ausschließlich über den Sicherheitsschlüssel**, nie über Rad oder Tasten (außer ✗ zum Ablehnen). Siehe `docs/SECURITY.md`.
+**Kritische Freigaben gehen ausschließlich über den Sicherheitsschlüssel**, nie über Rad oder Tasten (außer ✗ zum Ablehnen). In `critical` sendet die Firmware darum nur Taste 8 (✗), siehe 7.5. Siehe `docs/SECURITY.md`.
 
 ---
 
@@ -297,7 +301,7 @@ Die Firmware meldet nur `knob`-Events. **Was sie bewirken, entscheidet der Mac.*
 | 0 bis 11 | Ring ums Drehrad | `ring.color`, `ring.mode` (`solid`, `pulse`, `flash`, `off`) |
 | 12 bis 17 | Slots 1 bis 6 | `slots[]` |
 | 18 bis 21 | ✓ ✗ ✎ MODE | `fkeys`: `on` = feste Farben Grün/Rot/Gelb/Blau gedimmt, `off` |
-| 22 bis 23 | Dock | `dock`: `empty` aus, `present` Weiß gedimmt, `touch` Lila pulsierend |
+| 22 bis 23 | Dock | `dock`: `empty` aus, `present` Weiß gedimmt, `touch` Lila pulsierend, `window` Türkis `#14B8A6` dauerhaft (SSH-Freigabe-Fenster offen) |
 
 Slot-Farben: `working` Blau `#3B82F6`, `waiting` Orange `#F59E0B`, `done`/`open` Grün `#22C55E`, `error` Rot `#EF4444`, `idle` aus.
 
@@ -311,7 +315,7 @@ Slot-Farben: `working` Blau `#3B82F6`, `waiting` Orange `#F59E0B`, `done`/`open`
 |---|---|
 | `click` | 1 × 15 ms |
 | `double` | 2 × 60 ms, 80 ms Pause (Agent wartet) |
-| `long` | 1 × 400 ms (kritische Freigabe) |
+| `long` | 1 × 400 ms (kritische Freigabe, kommt beim Wechsel in `critical` automatisch) |
 
 `{"cmd":"sound","on":false}` schaltet alle Töne ab, bis zum nächsten `on:true` oder Neustart.
 
@@ -355,3 +359,4 @@ Zusätzlich `tools/sim.py` (Python, `pyserial`) anlegen: verbindet sich mit `/de
 - Wissen über Agents, Apps, Fenster
 - Netzwerk (WLAN/Bluetooth bleiben aus)
 - Speichern von Daten im Flash (außer evtl. Helligkeit)
+- **Erkennen des Sicherheitsschlüssels.** Die Firmware weiß nicht, ob der Stick steckt, das weiß nur der Mac. Sie speichert **keine Schlüssel und keine Geheimnisse**.
