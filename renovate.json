@@ -1,0 +1,70 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Regeln aus Guppy997/renovate-config, hier eingebettet: Das Preset ist privat, und Renovate kann es aus einem fremden Konto (dieses Repo gehört LODLXD) nicht lesen. Bei Änderungen am Preset diese Datei mitziehen. Renovate kennt PlatformIO nicht: Plattform und Bibliotheken in firmware/platformio.ini werden von Hand aktualisiert (docs/DECISIONS.md)",
+  "extends": [
+    "config:recommended",
+    "docker:pinDigests",
+    "helpers:pinGitHubActionDigests",
+    "group:allNonMajor"
+  ],
+  "timezone": "Europe/Berlin",
+  "schedule": [
+    "every weekend"
+  ],
+  "labels": [
+    "dependencies",
+    "renovate"
+  ],
+  "internalChecksFilter": "strict",
+  "platformAutomerge": false,
+  "osvVulnerabilityAlerts": true,
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": [
+      "before 6am on the first day of the month"
+    ]
+  },
+  "vulnerabilityAlerts": {
+    "description": "Kein automerge hier: Renovate wendet diesen Block per force an, er würde also auch Sicherheits-Majors mergen. Ob gemergt wird, entscheiden die packageRules unten (Patch/Minor ja, Major nein). Sofort und ohne Dashboard-Häkchen kommen Sicherheits-PRs schon durch Renovates Standardwerte",
+    "labels": [
+      "security"
+    ]
+  },
+  "packageRules": [
+    {
+      "description": "Neue PyPI-Versionen (PlatformIO selbst) erst nach 3 Tagen: Kompromittierte Releases werden meist in dieser Zeit entdeckt und zurückgezogen",
+      "matchDatasources": [
+        "pypi"
+      ],
+      "minimumReleaseAge": "3 days"
+    },
+    {
+      "description": "Patch, Minor und Digests mergt Renovate selbst, sobald alle Checks grün sind. Ohne CI im Repo passiert nichts automatisch",
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest",
+        "pin",
+        "pinDigest",
+        "lockFileMaintenance"
+      ],
+      "automerge": true
+    },
+    {
+      "description": "Majors brauchen oft Code-Anpassungen: Sie stehen nur im Dependency Dashboard und werden erst nach einem Häkchen zum PR",
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "dependencyDashboardApproval": true,
+      "automerge": false
+    },
+    {
+      "description": "GitHub Actions in einem eigenen PR: Änderungen an .github/workflows braucht der Token-Scope workflow. Fehlt er, scheitert nur dieser PR und nicht der mit den App-Abhängigkeiten",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "groupName": "GitHub Actions",
+      "groupSlug": "github-actions"
+    }
+  ]
+}
