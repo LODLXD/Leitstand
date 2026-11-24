@@ -56,6 +56,9 @@ jobs:
         run: pio test -e native
       - name: Build firmware
         run: pio run -e leitstand
+      # Also checks that the bootloader patch still finds the expected code
+      - name: Build firmware for boards with XMC XM25QH128A flash
+        run: pio run -e leitstand-xmc-a
       # Ready-to-flash firmware without a local toolchain
       - name: Upload firmware
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
