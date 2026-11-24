@@ -117,6 +117,7 @@ void serviceBeeper(uint32_t now) {
 }  // namespace
 
 void setup() {
+  Serial.setRxBufferSize(config::USB_RX_BUFFER);
   Serial.begin(115200);
 
   Serial1.setTxBufferSize(config::DWIN_TX_BUFFER);  // must come before begin()

@@ -21,6 +21,10 @@ Alle wichtigen Änderungen an der Firmware. Format nach [Keep a Changelog](https
 
 - Display-Ausrichtung `0` (quer), am Gerät geprüft. Mit `1` stand das Bild hochkant
 
+### Behoben
+
+- Große States kamen über USB teils unvollständig an, das Gerät zeigte dann „Nicht verbunden“: Empfangspuffer von 256 auf 4096 Byte vergrößert
+
 ## [0.1.0] - 2026-11-24
 
 ### Hinzugefügt
