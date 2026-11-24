@@ -15,6 +15,11 @@ Alle wichtigen Änderungen an der Firmware. Format nach [Keep a Changelog](https
 - LED-Farben und Animationen (Ring, Slots, Funktionstasten, Dock), hart auf 20 % begrenzt
 - Tonmuster `click`, `double`, `long` ohne Blockieren, abschaltbar
 - Vorschau aller Ansichten ohne Hardware (`tools/preview.sh`)
+- Build-Umgebung `leitstand-xmc-a` für Boards mit Flash-Chip XMC XM25QH128A, die sonst endlos neu starten
+
+### Geändert
+
+- Display-Ausrichtung `0` (quer), am Gerät geprüft. Mit `1` stand das Bild hochkant
 
 ## [0.1.0] - 2026-11-24
 

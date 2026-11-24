@@ -6,7 +6,7 @@ Ein Meilenstein nach dem anderen. Jeder endet mit einem Commit und einem Häkche
 
 - [x] **M0: Gerüst.** Repo-Standard, PlatformIO-Projekt, Pinbelegung in `config.h`, erste Logik-Tests ohne Hardware, CI
 - [ ] **M1: Display lebt.** Handshake, quer, löschen, Text in drei Größen, Update. *Abnahme:* `boot`-Bildschirm erscheint, `hello` kommt über USB
-  - Code fertig (0.2.0), Byte-Folgen getestet. **Offen am Gerät:** Abnahme, Ausrichtung `1` oder `3`
+  - Code fertig (0.2.0). Am Gerät geprüft (24.11.): Handshake, quer mit Ausrichtung `0`, alle Ansichten werden gezeichnet, `hello` kommt. **Offen:** Boot-Bildschirm beim Einstecken bestätigen, Flackern beim Timer prüfen
 - [ ] **M2: Eingaben.** 10 Tasten, Encoder, ENT mit Entprellung und kurz/lang. *Abnahme:* genau ein Event pro Taste und Rastung, im Uhrzeigersinn = +1
   - Filter für `critical` (nur ✗) ist fertig und getestet (`Device::eventAllowed`), die Tasten müssen ihn nur benutzen
 - [ ] **M3: LEDs und Piepser.** 24 LEDs, Helligkeitsgrenze, `pulse`/`flash`, drei Tonmuster. *Abnahme:* Testmuster läuft, Strom bei Weiß unter 0,4 A

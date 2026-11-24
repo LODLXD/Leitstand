@@ -20,7 +20,7 @@ Der Leitstand ist ein Bedienpult für den Schreibtisch, gebaut von Aaron und Noa
 <sub>Vorschau aus der Firmware mit erfundenen Beispieldaten (`tools/preview.sh`), Schrift angenähert. Aktuelle Version: 0.2.0.</sub>
 
 > [!NOTE]
-> **Stand 0.2.0:** Display-Treiber, alle Ansichten, Protokoll, LEDs und Piepser sind fertig und ohne Hardware getestet. Es fehlen die Tasten (M2), `tools/sim.py` und die Abnahme am echten Gerät. Siehe [Roadmap](docs/ROADMAP.md).
+> **Stand 0.2.0:** Display-Treiber, alle Ansichten, Protokoll, LEDs und Piepser sind fertig und getestet, das Display läuft am echten Gerät. Es fehlen die Tasten (M2), `tools/sim.py` und die Abnahme von LEDs und Piepser. Siehe [Roadmap](docs/ROADMAP.md).
 
 ## Inhalt
 
@@ -114,6 +114,9 @@ python3 -m venv .venv
 
 Hochladen über die Buchse **USB**, nicht **COM**.
 
+> [!IMPORTANT]
+> Manche ESP32-S3-Boards (Nachbauten, verkauft als N16R8) haben einen Flash-Chip XMC XM25QH128A, den der Standard-Bootloader ablehnt: Der ESP startet dann endlos neu, im Log steht `XMC flash startup fail`. Für diese Boards `-e leitstand-xmc-a` statt `-e leitstand` nutzen, mit gepatchtem Bootloader ([Hintergrund](docs/DECISIONS.md)).
+
 **Konventionen im Code:**
 
 - Code, Bezeichner und Kommentare auf Englisch, Doku auf Deutsch
@@ -161,7 +164,7 @@ Später dazu: `tools/sim.py` und `companion/hammerspoon/`.
 
 ## Grenzen und Ideen
 
-- Noch nicht auf der Hardware getestet. Offen am Gerät: Ausrichtung (`1` oder `3`), ob der Piepser aktiv oder passiv ist, ob das Display ohne `Update` schon zeichnet.
+- Am Gerät bisher nur mit Display getestet (Ausrichtung `0`, alle Ansichten). Tasten, LEDs und Piepser sind noch nicht angeschlossen, offen ist u. a., ob der Piepser aktiv oder passiv ist.
 - Die Vorschau nähert die Display-Schrift nur an. Die echten Schriften liegen im Display.
 - Die Display-Schrift kann nur ASCII. Umlaute werden zu `ae`, `oe`, `ue`, `ss`.
 - Offene Punkte stehen in [docs/PROTOCOL.md](docs/PROTOCOL.md), [docs/SPEC.md](docs/SPEC.md) und [docs/SECURITY.md](docs/SECURITY.md).

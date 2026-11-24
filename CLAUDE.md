@@ -36,7 +36,7 @@ python3 -m venv .venv && .venv/bin/pip install --require-hashes -r requirements-
 .venv/bin/pio run -e leitstand -t upload && .venv/bin/pio device monitor
 ```
 
-Hochladen über die Buchse **USB** (nicht COM).
+Hochladen über die Buchse **USB** (nicht COM). **Unser Board** hat einen Flash-Chip, den der Standard-Bootloader ablehnt: dafür `-e leitstand-xmc-a` statt `-e leitstand` (docs/DECISIONS.md, 24.11.2026). Display an GPIO 8/9, nicht an die mit TX/RX beschrifteten Pins.
 
 ## Versionen und Releases
 

@@ -2,6 +2,12 @@
 
 Kurz und datiert. Neue Einträge oben. Wer eine Entscheidung ändert, schreibt einen neuen Eintrag und verweist auf den alten.
 
+## 2026-11-24: Erster Test am Gerät
+
+- **Ausrichtung `0`.** Mit `1` (Annahme aus FIRMWARE.md) stand das Bild hochkant und war rechts abgeschnitten, weil Marlin das Panel genau damit hochkant betreibt. Das Panel ist von Haus aus quer, `0` passt. `2` wäre quer und um 180° gedreht.
+- **Eigene Build-Umgebung `leitstand-xmc-a` für unser Board.** Auf dem ESP32-S3-Board (Nachbau, verkauft als N16R8) sitzt ein Flash-Chip XMC XM25QH128A (JEDEC-ID `20 70 18`). Der Bootloader von ESP-IDF (seit v4.4) erkennt XMC am Code `0x20`, akzeptiert danach aber nur die C-Serie und startet sonst endlos neu (`XMC flash startup fail`). `scripts/xmc_a_bootloader.py` patcht im mitgelieferten Bootloader nur die Funktion `bootloader_flash_xmc_startup`, sodass sie sofort `ESP_OK` liefert, und prüft vorher, ob an der Stelle der erwartete Code steht. Der Chip kann außerdem kein QIO (`Failed to set QIE bit`), darum läuft diese Umgebung in DIO. Die Standard-Umgebung `leitstand` bleibt für Original-Boards unverändert. Die CI baut beide.
+- **Display an GPIO 8/9, nicht an den Pins mit der Beschriftung TX/RX.** Die beschrifteten Pins sind GPIO 43/44 (UART0) und hängen am USB-Chip der COM-Buchse. Beim ersten Anschluss steckten die Adern dort, das Display hat dann geantwortet, aber nicht an den vorgesehenen Pins.
+
 ## 2026-11-24: Festlegungen beim Bau der UI (0.2.0)
 
 Punkte, die FIRMWARE.md offen ließ oder die sich beim Bauen ergeben haben. Alle änderbar.
