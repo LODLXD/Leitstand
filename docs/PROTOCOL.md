@@ -9,7 +9,8 @@ Protokollversion: **1** (steht im `hello`). Bei einer inkompatiblen Änderung wi
 - Das Gerät ist dumm: Es meldet Eingaben und zeigt an, was der Mac schickt. Alle Entscheidungen trifft der Mac (siehe [FIRMWARE.md](FIRMWARE.md), Abschnitt 1).
 - **Ungültiges JSON wird verworfen**, ohne Antwort und ohne Absturz.
 - **Unbekannte Felder und unbekannte Kommandos werden ignoriert.** So kann der Mac neue Felder schicken, ohne dass alte Firmware ausfällt.
-- **Fehlende Felder** im `state` behalten ihren letzten Wert. *Offen:* bestätigen oder auf Standardwerte zurücksetzen, Entscheidung in M4.
+- **Fehlende Felder** im `state` bekommen Standardwerte (leer, aus, `main`), sie behalten nicht den alten Wert. Unbekannte Werte gelten wie fehlende.
+- **Zeilen über 2048 Byte** werden komplett verworfen.
 - Kommt **5 s lang kein Kommando**, zeigt das Gerät `offline`. Der Mac schickt darum mindestens alle paar Sekunden ein `state` oder `ping`.
 - Text auf dem Display ist nur ASCII. Die Firmware wandelt `ä ö ü ß` (auch groß) in `ae oe ue ss` um. Andere Zeichen außerhalb von ASCII werden ersetzt.
 
@@ -84,12 +85,19 @@ Wie die Ansichten aussehen, steht in [FIRMWARE.md](FIRMWARE.md), Abschnitt 7, di
 | `{"cmd":"beep","pattern":"click"}` | Ton abspielen: `click`, `double`, `long` |
 | `{"cmd":"brightness","display":60,"leds":20}` | Helligkeit in Prozent. LEDs werden unabhängig davon **hart auf 20 %** begrenzt |
 | `{"cmd":"sound","on":false}` | alle Töne aus, bis `on:true` oder Neustart |
-| `{"cmd":"ping"}` | hält die Verbindung wach, sonst keine Wirkung |
+| `{"cmd":"ping"}` | hält die Verbindung wach, keine Antwort |
 
-## Offen
+## Textlängen
 
-Diese Punkte legt FIRMWARE.md nicht fest. Sie werden im genannten Meilenstein entschieden und dann hier und in [DECISIONS.md](DECISIONS.md) eingetragen.
+Längere Texte werden abgeschnitten, auf dem Display zusätzlich so, dass sie nicht in den rechten Text laufen.
 
-- Antwortet das Gerät auf `ping` (z. B. `{"evt":"pong"}`)? (M4)
-- Maximale Zeilenlänge, ab der eine Nachricht verworfen wird, und maximale Textlänge pro Feld. (M5)
-- Fehlende Felder im `state`: alter Wert oder Standardwert. (M4)
+| Feld | Zeichen |
+|---|---|
+| `header.title` | 32 |
+| `header.time`, `lines[].right`, `window.remaining` | 12 |
+| `lines[].text` | 40 |
+| `lines[].note` | 56 |
+| `footer` | 60 |
+| `window.label` | 24 |
+
+Festgelegt in [DECISIONS.md](DECISIONS.md) (24.11.2026).

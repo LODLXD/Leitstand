@@ -14,7 +14,9 @@ Bedienpult für den Mac: ESP32-S3 mit DWIN-Display, Drehrad, 10 Tasten, 24 LEDs,
 - **Nichts blockiert.** Kein `delay()` in `loop()`. Animationen, Töne und Wiederholversuche laufen über `millis()`.
 - **Pins nur aus `firmware/src/config.h`.** GPIO 26 bis 37 (Flash/PSRAM beim N16R8), 19/20 (USB), 43/44 (UART0), 0/3/45/46 (Boot) nie benutzen.
 - **Marlin ist GPL:** nur lesen, nie Code kopieren. Der DWIN-Treiber ist eigener Code.
-- Hardwareunabhängige Logik (Farben, Text, Parser, Entprellung) in eigene Module ohne `Arduino.h`, damit sie in `env:native` testbar ist. Neue Module dieser Art in `build_src_filter` von `env:native` aufnehmen.
+- Alles außer `main.cpp` ist hardwareunabhängig (ohne `Arduino.h`) und läuft in `env:native`. Hardwarezugriffe nur in `main.cpp`. Entscheidungen des Geräts gehören in `Device` (`device.h`).
+- Dateinamen in `src/` dürfen nicht wie Header von Bibliotheken heißen (FastLED hat z. B. `color.h`).
+- Nach Änderungen an Ansichten: `tools/preview.sh` laufen lassen und die Bilder in `docs/screenshots/` mit committen.
 - Hardware-Fragen nicht raten. Offenes in die passende Datei unter `docs/` schreiben und nachfragen.
 - Ein Meilenstein nach dem anderen. Am Ende Häkchen in `docs/ROADMAP.md`.
 
@@ -29,6 +31,7 @@ Bedienpult für den Mac: ESP32-S3 mit DWIN-Display, Drehrad, 10 Tasten, 24 LEDs,
 ```sh
 python3 -m venv .venv && .venv/bin/pip install --require-hashes -r requirements-ci.txt
 .venv/bin/pio test -e native     # Logik-Tests auf dem Rechner, ohne Hardware
+../tools/preview.sh              # Vorschau aller Ansichten nach docs/screenshots/
 .venv/bin/pio run -e leitstand   # Firmware bauen
 .venv/bin/pio run -e leitstand -t upload && .venv/bin/pio device monitor
 ```

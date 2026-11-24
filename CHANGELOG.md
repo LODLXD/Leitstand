@@ -2,6 +2,20 @@
 
 Alle wichtigen Änderungen an der Firmware. Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [SemVer](https://semver.org/lang/de/). Die Version oben muss mit `FW_VERSION` in `firmware/src/version.h` übereinstimmen, sonst bricht die CI ab.
 
+## [0.2.0] - 2026-11-24
+
+### Hinzugefügt
+
+- Eigener Treiber für das DWIN-Display: Handshake mit Wiederholung, Ausrichtung, Helligkeit, Rechtecke, Text, Update
+- Alle Ansichten: `main`, `preview`, `overview`, `insights`, `mode`, `critical`, dazu `boot` und `offline` nach 5 s ohne Kommando
+- Nur Änderungen werden neu gezeichnet: ein Timer-Update ist ein einziger Textbefehl, ohne Flackern
+- Protokoll: `state`, `beep`, `brightness`, `sound`, `ping`; ungültige und zu lange Zeilen werden verworfen
+- SSH-Freigabe-Fenster: Name und Restzeit rechts im Footer in Türkis, Dock-LEDs türkis
+- Schutz in `critical`: nur ✗ wird gemeldet, beim Wechsel piept das Gerät einmal lang
+- LED-Farben und Animationen (Ring, Slots, Funktionstasten, Dock), hart auf 20 % begrenzt
+- Tonmuster `click`, `double`, `long` ohne Blockieren, abschaltbar
+- Vorschau aller Ansichten ohne Hardware (`tools/preview.sh`)
+
 ## [0.1.0] - 2026-11-24
 
 ### Hinzugefügt

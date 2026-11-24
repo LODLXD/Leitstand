@@ -5,14 +5,22 @@
 ![ESP32-S3](https://img.shields.io/badge/ESP32--S3-PlatformIO-22C55E)
 ![Arduino](https://img.shields.io/badge/Framework-Arduino-22C55E)
 ![Display](https://img.shields.io/badge/Display-DWIN_480%C3%97272-22C55E)
-![Tests](https://img.shields.io/badge/Tests-9-22C55E)
+![Tests](https://img.shields.io/badge/Tests-64-22C55E)
 
 > **In short (English):** A desk control panel for the Mac: an ESP32-S3 with a 4.3" DWIN display, a rotary knob, ten mechanical keys and 24 LEDs. It shows the current project, its time and the state of up to six AI agents, and sends every key press to the Mac over USB. All logic lives on the Mac; the firmware only reports input and draws what it is told. Documentation is in German.
 
 Der Leitstand ist ein Bedienpult für den Schreibtisch, gebaut von Aaron und Noah für uns selbst. Er zeigt, woran gerade gearbeitet wird, wie lange schon und welcher KI-Agent auf eine Antwort wartet. Mit echten Tasten und einem Drehrad wechselt man Projekte, wählt Modelle und gibt Agents frei, ohne das Fenster zu wechseln. Das Gerät ist bewusst dumm: Die Firmware meldet nur Eingaben und zeigt an, was der Mac schickt. Kein WLAN, kein Bluetooth, keine Cloud, nur USB.
 
+![Hauptansicht: Projekt Kliqtape mit 1:42h, darunter drei Projekte mit Zeiten und Agent-Notizen, im Footer ein offenes SSH-Fenster in Türkis](docs/screenshots/ansicht-main.png)
+
+| Vorschau | Übersicht | Kritische Freigabe |
+|---|---|---|
+| ![Vorschau mit hervorgehobenem Projekt](docs/screenshots/ansicht-preview.png) | ![Wochenübersicht mit Balken pro Projekt](docs/screenshots/ansicht-overview.png) | ![Kritische Freigabe mit lila Rahmen: git push origin main](docs/screenshots/ansicht-critical.png) |
+
+<sub>Vorschau aus der Firmware mit erfundenen Beispieldaten (`tools/preview.sh`), Schrift angenähert. Aktuelle Version: 0.2.0.</sub>
+
 > [!NOTE]
-> **Stand: Meilenstein 0 (Gerüst).** Die Firmware meldet sich per USB, Display, Tasten und LEDs folgen. Siehe [Roadmap](docs/ROADMAP.md).
+> **Stand 0.2.0:** Display-Treiber, alle Ansichten, Protokoll, LEDs und Piepser sind fertig und ohne Hardware getestet. Es fehlen die Tasten (M2), `tools/sim.py` und die Abnahme am echten Gerät. Siehe [Roadmap](docs/ROADMAP.md).
 
 ## Inhalt
 
@@ -73,14 +81,16 @@ flowchart LR
 
 | Modul | Aufgabe | Stand |
 |---|---|---|
-| `config.h` | Pins und Konstanten | fertig |
-| `color`, `text` | RGB565, `#rrggbb` lesen, Umlaute für die ASCII-Schrift | fertig, getestet |
-| `dwin` | eigener Treiber für den T5UIC1-Befehlssatz | M1 |
+| `main.cpp` | einzige Stelle mit Hardware: USB, UART1, LED-Kette, Piepser | fertig, ungetestet am Gerät |
+| `device` | was das Gerät selbst entscheidet: `boot`/`offline`, Piepser bei `critical`, Eingabefilter | fertig, getestet |
+| `protocol`, `line_reader`, `state` | JSON-Zeilen lesen und schreiben, zu lange Zeilen verwerfen | fertig, getestet |
+| `ui` | Ansichten aus Abschnitt 7, nur Änderungen neu zeichnen | fertig, getestet |
+| `dwin`, `canvas` | eigener Treiber für den T5UIC1-Befehlssatz | fertig, Byte-Folgen getestet |
+| `leds`, `beeper` | LED-Farben und Animationen, Tonmuster | fertig, getestet |
+| `color_util`, `text`, `config.h` | RGB565, Umlaute, Pins und Konstanten | fertig, getestet |
 | `input` | Tasten, Encoder, Entprellung, kurz/lang | M2 |
-| `leds`, `beeper` | LED-Kette, Animationen, Tonmuster | M3 |
-| `protocol`, `ui` | JSON-Zeilen, Ansichten, nur Änderungen neu zeichnen | M4 |
 
-Alles läuft in einer nicht blockierenden Hauptschleife über `millis()`, ohne `delay()`.
+Alles außer `main.cpp` kommt ohne `Arduino.h` aus und läuft in den Tests auf dem Rechner. Die Hauptschleife blockiert nie: Animationen und Töne laufen über `millis()`, und Zeichenbefehle gehen in einen 4-KB-Puffer.
 
 ## Sicherheit
 
@@ -96,6 +106,7 @@ python3 -m venv .venv
 .venv/bin/pip install --require-hashes -r requirements-ci.txt
 
 .venv/bin/pio test -e native     # Logik-Tests auf dem Rechner, ohne Hardware
+../tools/preview.sh              # Bilder aller Ansichten nach docs/screenshots/
 .venv/bin/pio run -e leitstand   # Firmware bauen (erster Lauf lädt die Toolchain)
 .venv/bin/pio run -e leitstand -t upload
 .venv/bin/pio device monitor     # Events ansehen
@@ -118,6 +129,7 @@ Die Version steht in `firmware/src/version.h` und oben in [CHANGELOG.md](CHANGEL
 
 | Version | Datum | Inhalt |
 |---|---|---|
+| 0.2.0 | 24.11.2026 | Display-Treiber, alle Ansichten, Protokoll, LEDs, Piepser, Schutz in `critical` |
 | 0.1.0 | 24.11.2026 | Gerüst, `hello` über USB |
 
 ## Projektstruktur
@@ -131,23 +143,26 @@ Die Version steht in `firmware/src/version.h` und oben in [CHANGELOG.md](CHANGEL
 │   ├── SPEC.md         Produkt
 │   ├── SECURITY.md     kritische Freigaben
 │   ├── DECISIONS.md    Entscheidungen
-│   └── ROADMAP.md      Meilensteine
+│   ├── ROADMAP.md      Meilensteine
+│   └── screenshots/    Vorschau der Ansichten
 ├── firmware/
 │   ├── platformio.ini
 │   ├── requirements-ci.txt   PlatformIO mit Hashes
 │   ├── src/            main.cpp, config.h, version.h, Module
-│   └── test/           Unity-Tests für env:native
+│   └── test/           Unity-Tests für env:native, Vorschau als SVG
+├── tools/preview.sh    Vorschau als PNG (headless Chrome)
 ├── CHANGELOG.md
 ├── CLAUDE.md
 ├── SECURITY.md
 └── LICENSE
 ```
 
-Später dazu: `tools/sim.py` (M4) und `companion/hammerspoon/`.
+Später dazu: `tools/sim.py` und `companion/hammerspoon/`.
 
 ## Grenzen und Ideen
 
-- Noch nicht auf der Hardware getestet. Die Byte-Folgen für das Display werden in M1 am echten Gerät geprüft.
+- Noch nicht auf der Hardware getestet. Offen am Gerät: Ausrichtung (`1` oder `3`), ob der Piepser aktiv oder passiv ist, ob das Display ohne `Update` schon zeichnet.
+- Die Vorschau nähert die Display-Schrift nur an. Die echten Schriften liegen im Display.
 - Die Display-Schrift kann nur ASCII. Umlaute werden zu `ae`, `oe`, `ue`, `ss`.
 - Offene Punkte stehen in [docs/PROTOCOL.md](docs/PROTOCOL.md), [docs/SPEC.md](docs/SPEC.md) und [docs/SECURITY.md](docs/SECURITY.md).
 
