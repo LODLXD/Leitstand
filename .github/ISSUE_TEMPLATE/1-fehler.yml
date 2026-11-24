@@ -1,0 +1,71 @@
+name: Fehler melden
+description: Etwas am Leitstand (Firmware, Display, Tasten, LEDs) funktioniert nicht so, wie es soll.
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Danke fürs Melden. Fotos vom Display bitte nur mit Beispiel-States (z. B. aus `tools/sim.py`),
+        nicht mit echten Projekten oder Agent-Verläufen. **Sicherheitslücken bitte nicht hier**,
+        sondern vertraulich wie in SECURITY.md beschrieben.
+
+  - type: dropdown
+    id: teil
+    attributes:
+      label: Welcher Teil?
+      options:
+        - Display
+        - Tasten oder Drehrad
+        - LEDs
+        - Piepser
+        - USB-Verbindung oder Protokoll
+        - Verdrahtung oder Hardware
+        - Weiß nicht
+    validations:
+      required: true
+
+  - type: textarea
+    id: was
+    attributes:
+      label: Was ist passiert?
+      description: Kurz und konkret. Zeilen aus dem Serial-Monitor gern als Text einfügen.
+    validations:
+      required: true
+
+  - type: textarea
+    id: erwartet
+    attributes:
+      label: Was hast du erwartet?
+    validations:
+      required: true
+
+  - type: textarea
+    id: schritte
+    attributes:
+      label: Wie lässt sich das nachstellen?
+      placeholder: z. B. state mit view "overview" schicken, dann Rad zweimal nach rechts …
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Firmware-Version
+      description: Steht im hello beim Start und auf dem Boot-Bildschirm.
+      placeholder: z. B. 0.1.0
+
+  - type: input
+    id: geraet
+    attributes:
+      label: Mac und Anschluss
+      placeholder: z. B. MacBook, USB-C direkt, ohne Hub
+
+  - type: checkboxes
+    id: check
+    attributes:
+      label: Kurz geprüft
+      options:
+        - label: Ich habe nach einem bestehenden Issue zum selben Fehler gesucht.
+          required: true
+        - label: Das ist keine Sicherheitslücke (sonst bitte vertraulich melden).
+          required: true
