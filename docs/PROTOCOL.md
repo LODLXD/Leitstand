@@ -33,7 +33,7 @@ Protokollversion: **1** (steht im `hello`). Bei einer inkompatiblen Änderung wi
 | 9 | ✎ Korrektur |
 | 10 | MODE |
 
-Die Firmware filtert nichts nach Ansicht. Ob ein Event in `critical` ignoriert wird, entscheidet der Mac (siehe [SECURITY.md](SECURITY.md)).
+**Ausnahme `critical`:** Solange diese Ansicht angezeigt wird, sendet die Firmware **nur** `key` mit `id` 8 (✗). Drehrad, ENT, ✓ und alle anderen Tasten erzeugen dort kein Event. Der Mac ignoriert sie trotzdem zusätzlich, siehe [SECURITY.md](SECURITY.md). Beim Wechsel in `critical` piept die Firmware selbst einmal `long`.
 
 ## Mac → Gerät (Kommandos)
 
@@ -46,14 +46,15 @@ Beschreibt vollständig, was das Gerät gerade zeigt.
  "view":"main",
  "header":{"title":"Kliqtape","color":"#22c55e","time":"1:42h"},
  "lines":[
-   {"text":"REWE-Report","right":"0:55h","style":"alert","note":"Agent 1 wartet"},
-   {"text":"Bachelorarbeit","right":"0:20h","style":"normal","note":""}
+   {"text":"Wochenbericht","right":"0:55h","style":"alert","note":"Agent 1 wartet"},
+   {"text":"Gartenplaner","right":"0:20h","style":"normal","note":""}
  ],
  "footer":"Agent 1 wartet auf dich",
  "ring":{"color":"#22c55e","mode":"solid"},
  "slots":["waiting","working","open","open","idle","idle"],
  "fkeys":"on",
- "dock":"present"}
+ "dock":"present",
+ "window":{"label":"SSH Pi","remaining":"12 min"}}
 ```
 
 | Feld | Werte |
@@ -71,7 +72,8 @@ Beschreibt vollständig, was das Gerät gerade zeigt.
 | `ring.mode` | `solid`, `pulse`, `flash`, `off` |
 | `slots[]` | 6 Einträge: `working`, `waiting`, `done`, `open`, `error`, `idle` |
 | `fkeys` | `on`, `off` |
-| `dock` | `empty`, `present`, `touch` |
+| `dock` | `empty` (aus), `present` (weiß gedimmt), `touch` (lila pulsierend), `window` (türkis dauerhaft: SSH-Freigabe-Fenster offen) |
+| `window` | optional: `{"label":"SSH Pi","remaining":"12 min"}`, rechts im Footer in Türkis. Fehlt das Feld, wird der Bereich geleert |
 
 Wie die Ansichten aussehen, steht in [FIRMWARE.md](FIRMWARE.md), Abschnitt 7, die LED-Zuordnung in Abschnitt 9.
 

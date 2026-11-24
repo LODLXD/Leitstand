@@ -2,6 +2,13 @@
 
 Kurz und datiert. Neue Einträge oben. Wer eine Entscheidung ändert, schreibt einen neuen Eintrag und verweist auf den alten.
 
+## 2026-11-24: Sicherheitsschlüssel, Schutz in `critical`
+
+- In `critical` sendet die Firmware **nur** ✗ (Taste 8). Drehrad, ENT, ✓ und die übrigen Tasten erzeugen dort kein Event. Das ersetzt die frühere Regel aus "Das Gerät ist dumm", nach der nur der Mac filtert: Kritische Freigaben gehen ausschließlich über den Stick, und doppelt hält besser.
+- Beim Wechsel in `critical` piept die Firmware selbst einmal `long`.
+- Neuer Dock-Zustand `window` (türkis `#14B8A6`, dauerhaft) und optionales Feld `window` im `state` für ein offenes SSH-Freigabe-Fenster.
+- Die Firmware erkennt den Stick nicht und speichert keine Schlüssel oder Geheimnisse.
+
 ## 2026-11-24: Versionen fest, PlatformIO von Hand aktualisieren
 
 `platformio.ini` nennt Plattform und Bibliotheken mit **exakter Version** (z. B. `platformio/espressif32@8.0.0`), nicht wie in FIRMWARE.md mit `^7` bzw. ohne Version. Grund: Jeder Build, lokal und in der CI, nutzt dieselbe Toolchain. Ein stilles Update kann sonst das Display-Timing oder den USB-Treiber ändern. **Renovate kennt PlatformIO nicht**, darum werden diese Versionen von Hand aktualisiert. Renovate hält nur GitHub Actions und PlatformIO selbst (`requirements-ci.txt`) aktuell.
