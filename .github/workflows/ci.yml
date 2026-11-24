@@ -8,12 +8,12 @@ permissions:
   contents: read
 
 env:
-  # Gleiche Zeitzone wie überall im Schema, auch wenn die Firmware keine Uhrzeit kennt
+  # Same time zone as every repo in the family, even though the firmware has no clock
   TZ: Europe/Berlin
 
 jobs:
   version:
-    name: Version und Changelog
+    name: Version and changelog
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -22,8 +22,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
-      # Gleiches Skript wie im Release, damit ein Versionsfehler schon im PR auffällt
-      - name: Version mit CHANGELOG.md abgleichen
+      # Same script as the release, so a version mismatch fails in the PR already
+      - name: Compare version with CHANGELOG.md
         run: node .github/scripts/release-info.mjs
         env:
           VERSION_HEADER: firmware/src/version.h
@@ -44,20 +44,20 @@ jobs:
           python-version: '3.13'
           cache: pip
           cache-dependency-path: firmware/requirements-ci.txt
-      # Toolchain und Arduino-Framework sind mehrere hundert MB, darum zwischenspeichern
+      # Toolchain and Arduino framework are several hundred MB, so cache them
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.platformio
           key: pio-${{ runner.os }}-${{ hashFiles('firmware/platformio.ini', 'firmware/requirements-ci.txt') }}
 
-      - name: PlatformIO installieren (nur mit passenden Hashes)
+      - name: Install PlatformIO (hash-checked)
         run: pip install --require-hashes -r requirements-ci.txt
-      - name: Logik testen (ohne Hardware)
+      - name: Test logic (no hardware)
         run: pio test -e native
-      - name: Firmware bauen
+      - name: Build firmware
         run: pio run -e leitstand
-      # Fertige Firmware zum Flashen ohne eigene Toolchain
-      - name: Firmware ablegen
+      # Ready-to-flash firmware without a local toolchain
+      - name: Upload firmware
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: leitstand-firmware

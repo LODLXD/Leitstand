@@ -1,34 +1,34 @@
 name: Release
 
-# Legt automatisch Tag und GitHub Release an, sobald auf main eine Version
-# steht, die es noch nicht gibt. Läuft erst, wenn die CI für diesen Commit
-# grün ist. Version und Notizen kommen aus firmware/src/version.h und
-# CHANGELOG.md, siehe .github/scripts/release-info.mjs.
+# Creates tag and GitHub release once main carries a version that does not
+# exist yet. Runs only after CI is green for that commit. Version and notes
+# come from firmware/src/version.h and CHANGELOG.md, see
+# .github/scripts/release-info.mjs.
 on:
   workflow_run:
     workflows: [CI]
     types: [completed]
     branches: [main]
-  # Zum Nachholen von Hand: Actions, Release, Run workflow.
+  # Manual catch-up: Actions, Release, Run workflow.
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# Nie zwei Releases gleichzeitig, sonst könnten beide denselben Tag anlegen.
+# Never two releases at once, otherwise both could create the same tag.
 concurrency:
   group: release
   cancel-in-progress: false
 
 jobs:
   release:
-    # Nur nach einem grünen CI-Lauf für einen Push auf main, nicht für PRs.
+    # Only after a green CI run for a push to main, never for PRs.
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     permissions:
-      contents: write # nur dieser Job darf Tags und Releases anlegen
+      contents: write # the only job allowed to create tags and releases
     env:
       SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
@@ -40,20 +40,20 @@ jobs:
         with:
           node-version: 24
 
-      - name: Version und Notizen lesen
+      - name: Read version and notes
         id: info
         run: node .github/scripts/release-info.mjs
         env:
           VERSION_HEADER: firmware/src/version.h
           CHANGELOG: CHANGELOG.md
 
-      - name: Release anlegen, falls die Version neu ist
+      - name: Create release if the version is new
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.info.outputs.version }}
         run: |
           if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "v$VERSION gibt es schon, nichts zu tun."
+            echo "v$VERSION already exists, nothing to do."
             exit 0
           fi
           gh release create "v$VERSION" \
@@ -61,4 +61,4 @@ jobs:
             --target "$SHA" \
             --title "v$VERSION" \
             --notes-file release-notes.md
-          echo "v$VERSION veröffentlicht."
+          echo "v$VERSION published."

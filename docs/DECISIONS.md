@@ -15,7 +15,7 @@ Kurz und datiert. Neue Einträge oben. Wer eine Entscheidung ändert, schreibt e
 
 ## 2026-11-24: Sprache
 
-Code (Firmware, Skripte), Bezeichner, Kommentare im Code und Commit-Nachrichten auf **Englisch** (wie in FIRMWARE.md vorgegeben). README, `docs/`, Issue-Vorlagen, SECURITY.md sowie Schrittnamen und Kommentare in Workflows und `renovate.json` auf **Deutsch**, weil das Doku für Menschen ist.
+Code (Firmware, Skripte), Bezeichner, Kommentare und Commit-Nachrichten auf **Englisch** (wie in FIRMWARE.md vorgegeben), auch in Workflows, Job- und Schrittnamen und `renovate.json`. README, `docs/`, CHANGELOG, Issue- und PR-Vorlagen und SECURITY.md auf **Deutsch** mit kurzem englischem Absatz im README.
 
 ## 2026-11-24: Lizenz MIT (Aaron und Noah)
 

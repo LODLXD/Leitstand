@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Regeln aus Guppy997/renovate-config, hier eingebettet: Das Preset ist privat, und Renovate kann es aus einem fremden Konto (dieses Repo gehört LODLXD) nicht lesen. Bei Änderungen am Preset diese Datei mitziehen. Renovate kennt PlatformIO nicht: Plattform und Bibliotheken in firmware/platformio.ini werden von Hand aktualisiert (docs/DECISIONS.md)",
+  "description": "Rules from Guppy997/renovate-config, embedded here: the preset is private and Renovate cannot read it from another account (this repo belongs to LODLXD). Keep in sync when the preset changes. Renovate does not support PlatformIO: platform and libraries in firmware/platformio.ini are bumped by hand (docs/DECISIONS.md)",
   "extends": [
     "config:recommended",
     "docker:pinDigests",
@@ -25,21 +25,21 @@
     ]
   },
   "vulnerabilityAlerts": {
-    "description": "Kein automerge hier: Renovate wendet diesen Block per force an, er würde also auch Sicherheits-Majors mergen. Ob gemergt wird, entscheiden die packageRules unten (Patch/Minor ja, Major nein). Sofort und ohne Dashboard-Häkchen kommen Sicherheits-PRs schon durch Renovates Standardwerte",
+    "description": "No automerge here: Renovate applies this block with force, so it would also merge security majors. The packageRules below decide (patch/minor yes, major no). Security PRs already arrive immediately and without dashboard approval through Renovate's defaults",
     "labels": [
       "security"
     ]
   },
   "packageRules": [
     {
-      "description": "Neue PyPI-Versionen (PlatformIO selbst) erst nach 3 Tagen: Kompromittierte Releases werden meist in dieser Zeit entdeckt und zurückgezogen",
+      "description": "New PyPI versions (PlatformIO itself) only after 3 days: compromised releases are usually found and yanked within that time",
       "matchDatasources": [
         "pypi"
       ],
       "minimumReleaseAge": "3 days"
     },
     {
-      "description": "Patch, Minor und Digests mergt Renovate selbst, sobald alle Checks grün sind. Ohne CI im Repo passiert nichts automatisch",
+      "description": "Renovate merges patch, minor and digests itself once all checks are green. Without CI in the repo nothing happens automatically",
       "matchUpdateTypes": [
         "minor",
         "patch",
@@ -51,7 +51,7 @@
       "automerge": true
     },
     {
-      "description": "Majors brauchen oft Code-Anpassungen: Sie stehen nur im Dependency Dashboard und werden erst nach einem Häkchen zum PR",
+      "description": "Majors often need code changes: they only appear in the Dependency Dashboard and become a PR after ticking the box",
       "matchUpdateTypes": [
         "major"
       ],
@@ -59,7 +59,7 @@
       "automerge": false
     },
     {
-      "description": "GitHub Actions in einem eigenen PR: Änderungen an .github/workflows braucht der Token-Scope workflow. Fehlt er, scheitert nur dieser PR und nicht der mit den App-Abhängigkeiten",
+      "description": "GitHub Actions in their own PR: changes to .github/workflows need the workflow token scope. If it is missing, only this PR fails, not the one with the other dependencies",
       "matchManagers": [
         "github-actions"
       ],
