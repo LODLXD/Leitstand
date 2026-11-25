@@ -7,6 +7,7 @@ void setUp() {}
 void tearDown() {}
 
 using protocol::CommandType;
+using config::KeyGroup;
 using protocol::Input;
 
 namespace {
@@ -17,7 +18,9 @@ const char* kExample =
     "\"lines\":[{\"text\":\"Wochenbericht\",\"right\":\"0:55h\",\"style\":\"alert\",\"note\":\"Agent 1 wartet\"},"
     "{\"text\":\"Gartenplaner\",\"right\":\"0:20h\",\"style\":\"normal\",\"note\":\"\"}],"
     "\"footer\":\"Agent 1 wartet auf dich\",\"ring\":{\"color\":\"#22c55e\",\"mode\":\"solid\"},"
-    "\"slots\":[\"waiting\",\"working\",\"open\",\"open\",\"idle\",\"idle\"],\"fkeys\":\"on\",\"dock\":\"present\","
+    "\"slots\":[{\"color\":\"#22c55e\",\"mode\":\"on\"},{\"color\":\"#22c55e\",\"mode\":\"dim\"}],"
+    "\"agents\":[{\"color\":\"#3b82f6\",\"mode\":\"pulse\"},{\"color\":\"#a855f7\",\"mode\":\"on\"}],"
+    "\"fkeys\":\"on\",\"dock\":\"present\","
     "\"window\":{\"label\":\"SSH Pi\",\"remaining\":\"12 min\"}}";
 
 CommandType parse(const char* line) {
@@ -63,8 +66,14 @@ void test_full_state_example() {
   TEST_ASSERT_EQUAL(-1, state.lines[0].bar);
   TEST_ASSERT_EQUAL_STRING("Agent 1 wartet auf dich", state.footer);
   TEST_ASSERT_EQUAL(static_cast<int>(RingMode::Solid), static_cast<int>(state.ringMode));
-  TEST_ASSERT_EQUAL(static_cast<int>(SlotState::Waiting), static_cast<int>(state.slots[0]));
-  TEST_ASSERT_EQUAL(static_cast<int>(SlotState::Idle), static_cast<int>(state.slots[5]));
+  TEST_ASSERT_EQUAL_HEX32(0x22C55E, state.slots[0].color);
+  TEST_ASSERT_EQUAL(static_cast<int>(LightMode::On), static_cast<int>(state.slots[0].mode));
+  TEST_ASSERT_EQUAL(static_cast<int>(LightMode::Dim), static_cast<int>(state.slots[1].mode));
+  TEST_ASSERT_EQUAL(static_cast<int>(LightMode::Off), static_cast<int>(state.slots[5].mode));
+  TEST_ASSERT_EQUAL_HEX32(0x3B82F6, state.agents[0].color);
+  TEST_ASSERT_EQUAL(static_cast<int>(LightMode::Pulse), static_cast<int>(state.agents[0].mode));
+  TEST_ASSERT_EQUAL(static_cast<int>(LightMode::On), static_cast<int>(state.agents[1].mode));
+  TEST_ASSERT_EQUAL(static_cast<int>(LightMode::Off), static_cast<int>(state.agents[3].mode));
   TEST_ASSERT_TRUE(state.fkeys);
   TEST_ASSERT_EQUAL(static_cast<int>(Dock::Present), static_cast<int>(state.dock));
   TEST_ASSERT_TRUE(state.hasWindow);
@@ -82,7 +91,23 @@ void test_missing_fields_get_defaults_not_old_values() {
   TEST_ASSERT_EQUAL(0, state.lineCount);
   TEST_ASSERT_FALSE(state.hasWindow);
   TEST_ASSERT_FALSE(state.fkeys);
+  TEST_ASSERT_EQUAL(static_cast<int>(LightMode::Off), static_cast<int>(state.slots[0].mode));
+  TEST_ASSERT_EQUAL(static_cast<int>(LightMode::Off), static_cast<int>(state.agents[0].mode));
   TEST_ASSERT_EQUAL(static_cast<int>(Dock::Window), static_cast<int>(state.dock));
+}
+
+void test_invalid_lights_stay_off() {
+  State state;
+  resetState(state);
+  protocol::parseLine(
+      "{\"cmd\":\"state\",\"agents\":[\"working\",{\"mode\":\"on\"},{\"color\":\"blue\",\"mode\":\"on\"},"
+      "{\"color\":\"#ffffff\",\"mode\":\"disco\"},{\"color\":\"#ffffff\",\"mode\":\"on\"}],"
+      "\"slots\":[{\"color\":\"#ef4444\",\"mode\":\"blink\"}]}",
+      state);
+  // old string form, missing colour, broken colour, unknown mode
+  for (size_t i = 0; i < kAgentCount; ++i)
+    TEST_ASSERT_EQUAL(static_cast<int>(LightMode::Off), static_cast<int>(state.agents[i].mode));
+  TEST_ASSERT_EQUAL(static_cast<int>(LightMode::Blink), static_cast<int>(state.slots[0].mode));
 }
 
 void test_other_commands_leave_state_untouched() {
@@ -132,30 +157,66 @@ void test_beep_brightness_sound() {
   TEST_ASSERT_FALSE(c.soundOn);
 }
 
-void test_critical_only_lets_reject_through() {
-  for (uint8_t id = 1; id <= 10; ++id) {
-    TEST_ASSERT_TRUE(protocol::eventAllowed(View::Main, Input::Key, id));
-    TEST_ASSERT_EQUAL(id == 8, protocol::eventAllowed(View::Critical, Input::Key, id));
+void test_critical_only_lets_cancel_through() {
+  for (const config::KeyDef& key : config::KEYS) {
+    TEST_ASSERT_TRUE(protocol::eventAllowed(View::Main, Input::Key, key.group));
+    TEST_ASSERT_EQUAL(key.group == KeyGroup::Cancel, protocol::eventAllowed(View::Critical, Input::Key, key.group));
   }
-  TEST_ASSERT_FALSE(protocol::eventAllowed(View::Critical, Input::Knob, 0));
-  TEST_ASSERT_FALSE(protocol::eventAllowed(View::Critical, Input::KnobPress, 0));
-  TEST_ASSERT_FALSE(protocol::eventAllowed(View::Critical, Input::Knob, 8));  // id only counts for keys
-  TEST_ASSERT_TRUE(protocol::eventAllowed(View::Preview, Input::Knob, 0));
-  TEST_ASSERT_TRUE(protocol::eventAllowed(View::Offline, Input::KnobPress, 0));
+  TEST_ASSERT_FALSE(protocol::eventAllowed(View::Critical, Input::Knob, KeyGroup::Slot));
+  TEST_ASSERT_FALSE(protocol::eventAllowed(View::Critical, Input::KnobPress, KeyGroup::Slot));
+  // the key only counts for key events
+  TEST_ASSERT_FALSE(protocol::eventAllowed(View::Critical, Input::Knob, KeyGroup::Cancel));
+  TEST_ASSERT_TRUE(protocol::eventAllowed(View::Preview, Input::Knob, KeyGroup::Slot));
+  TEST_ASSERT_TRUE(protocol::eventAllowed(View::Offline, Input::KnobPress, KeyGroup::Slot));
+}
+
+void test_key_table_matches_the_layout() {
+  int counts[6] = {};
+  for (const config::KeyDef& key : config::KEYS) {
+    ++counts[static_cast<int>(key.group)];
+    const bool grouped = key.group == KeyGroup::Slot || key.group == KeyGroup::Agent;
+    TEST_ASSERT_TRUE(grouped ? key.n >= 1 : key.n == 0);
+    // Pins that must never be used (config.h)
+    TEST_ASSERT_FALSE(key.pin >= 26 && key.pin <= 37);
+    TEST_ASSERT_FALSE(key.pin == 0 || key.pin == 3 || key.pin == 19 || key.pin == 20 || key.pin == 43 ||
+                      key.pin == 44 || key.pin == 45 || key.pin == 46 || key.pin == 48);
+  }
+  TEST_ASSERT_EQUAL(6, counts[static_cast<int>(KeyGroup::Slot)]);
+  TEST_ASSERT_EQUAL(4, counts[static_cast<int>(KeyGroup::Agent)]);
+  for (int g = 2; g < 6; ++g) TEST_ASSERT_EQUAL(1, counts[g]);
+  // No pin twice, and no group and number twice
+  for (uint8_t i = 0; i < config::KEY_COUNT; ++i) {
+    for (uint8_t j = i + 1; j < config::KEY_COUNT; ++j) {
+      TEST_ASSERT_NOT_EQUAL(config::KEYS[i].pin, config::KEYS[j].pin);
+      TEST_ASSERT_FALSE(config::KEYS[i].group == config::KEYS[j].group && config::KEYS[i].n == config::KEYS[j].n);
+    }
+  }
 }
 
 void test_event_lines() {
   char line[96];
-  protocol::formatHello(line, sizeof(line), "0.2.0", 1);
-  TEST_ASSERT_EQUAL_STRING("{\"evt\":\"hello\",\"fw\":\"0.2.0\",\"proto\":1,\"display\":\"dwin480x272\"}\n", line);
-  protocol::formatKey(line, sizeof(line), 3, false);
-  TEST_ASSERT_EQUAL_STRING("{\"evt\":\"key\",\"id\":3,\"press\":\"short\"}\n", line);
+  protocol::formatHello(line, sizeof(line), "0.3.0", 2);
+  TEST_ASSERT_EQUAL_STRING("{\"evt\":\"hello\",\"fw\":\"0.3.0\",\"proto\":2,\"display\":\"dwin480x272\"}\n", line);
+  protocol::formatKey(line, sizeof(line), KeyGroup::Agent, 2, false);
+  TEST_ASSERT_EQUAL_STRING("{\"evt\":\"key\",\"key\":\"agent\",\"n\":2,\"press\":\"short\"}\n", line);
+  protocol::formatKey(line, sizeof(line), KeyGroup::Slot, 6, true);
+  TEST_ASSERT_EQUAL_STRING("{\"evt\":\"key\",\"key\":\"slot\",\"n\":6,\"press\":\"long\"}\n", line);
+  const char* singles[][2] = {{"confirm", "{\"evt\":\"key\",\"key\":\"confirm\",\"press\":\"short\"}\n"},
+                              {"cancel", "{\"evt\":\"key\",\"key\":\"cancel\",\"press\":\"short\"}\n"},
+                              {"pause", "{\"evt\":\"key\",\"key\":\"pause\",\"press\":\"short\"}\n"},
+                              {"model", "{\"evt\":\"key\",\"key\":\"model\",\"press\":\"short\"}\n"}};
+  const KeyGroup groups[] = {KeyGroup::Confirm, KeyGroup::Cancel, KeyGroup::Pause, KeyGroup::Model};
+  for (int i = 0; i < 4; ++i) {
+    TEST_ASSERT_EQUAL_STRING(singles[i][0], protocol::keyName(groups[i]));
+    protocol::formatKey(line, sizeof(line), groups[i], 0, false);
+    TEST_ASSERT_EQUAL_STRING(singles[i][1], line);
+  }
   protocol::formatKnobTurn(line, sizeof(line), -1);
   TEST_ASSERT_EQUAL_STRING("{\"evt\":\"knob\",\"delta\":-1}\n", line);
   protocol::formatKnobPress(line, sizeof(line), true);
   TEST_ASSERT_EQUAL_STRING("{\"evt\":\"knob\",\"press\":\"long\"}\n", line);
   char tiny[8];
-  TEST_ASSERT_EQUAL_size_t(0, protocol::formatKey(tiny, sizeof(tiny), 3, false));
+  TEST_ASSERT_EQUAL_size_t(0, protocol::formatKey(tiny, sizeof(tiny), KeyGroup::Slot, 3, false));
 }
 
 int main() {
@@ -167,7 +228,9 @@ int main() {
   RUN_TEST(test_other_commands_leave_state_untouched);
   RUN_TEST(test_texts_are_converted_and_cut);
   RUN_TEST(test_beep_brightness_sound);
-  RUN_TEST(test_critical_only_lets_reject_through);
+  RUN_TEST(test_invalid_lights_stay_off);
+  RUN_TEST(test_critical_only_lets_cancel_through);
+  RUN_TEST(test_key_table_matches_the_layout);
   RUN_TEST(test_event_lines);
   return UNITY_END();
 }

@@ -27,8 +27,8 @@ class Device {
   // Brightness for the display backlight, set by a "brightness" command.
   bool takeBacklight(uint8_t& level);
 
-  bool eventAllowed(protocol::Input input, uint8_t keyId) const {
-    return protocol::eventAllowed(shownView(), input, keyId);
+  bool eventAllowed(protocol::Input input, config::KeyGroup key) const {
+    return protocol::eventAllowed(shownView(), input, key);
   }
 
   beeper::Sequencer& beeper() { return beeper_; }

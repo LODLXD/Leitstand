@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #include "beeper.h"
+#include "config.h"
 #include "state.h"
 
 // JSON lines between device and Mac (docs/PROTOCOL.md). Hardware independent.
@@ -38,16 +39,17 @@ Command parseLine(const char* line, State& state);
 // Inputs the firmware reports to the Mac.
 enum class Input : uint8_t { Key, Knob, KnobPress };
 
-// Safety filter (docs/SECURITY.md): while "critical" is shown only the reject
-// key (id 8) is sent. Knob, knob press, confirm and all other keys are not.
-bool eventAllowed(View shown, Input input, uint8_t keyId);
+// Safety filter (docs/SECURITY.md): while "critical" is shown only the cancel
+// key is sent. Knob, knob press, confirm and all other keys are not. `key`
+// only counts for Input::Key.
+bool eventAllowed(View shown, Input input, config::KeyGroup key);
 
-constexpr uint8_t kKeyReject = 8;
+const char* keyName(config::KeyGroup key);
 
 // Event lines, each ends with '\n'. Return the length written (0 if the
 // buffer is too small).
 size_t formatHello(char* out, size_t size, const char* firmwareVersion, int protocolVersion);
-size_t formatKey(char* out, size_t size, uint8_t id, bool longPress);
+size_t formatKey(char* out, size_t size, config::KeyGroup key, uint8_t n, bool longPress);
 size_t formatKnobTurn(char* out, size_t size, int delta);
 size_t formatKnobPress(char* out, size_t size, bool longPress);
 

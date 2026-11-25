@@ -49,13 +49,29 @@ RingMode parseRingMode(JsonVariantConst value) {
   return RingMode::Off;
 }
 
-SlotState parseSlot(JsonVariantConst value) {
-  if (equals(value, "working")) return SlotState::Working;
-  if (equals(value, "waiting")) return SlotState::Waiting;
-  if (equals(value, "done")) return SlotState::Done;
-  if (equals(value, "open")) return SlotState::Open;
-  if (equals(value, "error")) return SlotState::Error;
-  return SlotState::Idle;
+LightMode parseLightMode(JsonVariantConst value) {
+  if (equals(value, "dim")) return LightMode::Dim;
+  if (equals(value, "on")) return LightMode::On;
+  if (equals(value, "pulse")) return LightMode::Pulse;
+  if (equals(value, "blink")) return LightMode::Blink;
+  return LightMode::Off;
+}
+
+// Entries that are not objects, or have no valid colour, stay off
+template <size_t N>
+void parseLights(JsonArrayConst values, Light (&out)[N]) {
+  size_t i = 0;
+  for (JsonVariantConst value : values) {
+    if (i >= N) break;
+    Light& light = out[i++];
+    JsonObjectConst obj = value.as<JsonObjectConst>();
+    if (obj.isNull() || !obj["color"].is<const char*>() ||
+        !color::parseHex(obj["color"].as<const char*>(), light.color)) {
+      light = {0, LightMode::Off};
+      continue;
+    }
+    light.mode = parseLightMode(obj["mode"]);
+  }
 }
 
 Dock parseDock(JsonVariantConst value) {
@@ -101,12 +117,8 @@ void parseState(JsonObjectConst obj, State& out) {
   copyColor(ring["color"], out.ringColor);
   out.ringMode = parseRingMode(ring["mode"]);
 
-  JsonArrayConst slots = obj["slots"];
-  size_t i = 0;
-  for (JsonVariantConst slot : slots) {
-    if (i >= kSlotCount) break;
-    out.slots[i++] = parseSlot(slot);
-  }
+  parseLights(obj["slots"], out.slots);
+  parseLights(obj["agents"], out.agents);
 
   out.fkeys = equals(obj["fkeys"], "on");
   out.dock = parseDock(obj["dock"]);
@@ -161,9 +173,9 @@ Command parseLine(const char* line, State& state) {
   return command;
 }
 
-bool eventAllowed(View shown, Input input, uint8_t keyId) {
+bool eventAllowed(View shown, Input input, config::KeyGroup key) {
   if (shown != View::Critical) return true;
-  return input == Input::Key && keyId == kKeyReject;
+  return input == Input::Key && key == config::KeyGroup::Cancel;
 }
 
 namespace {
@@ -180,10 +192,27 @@ size_t formatHello(char* out, size_t size, const char* firmwareVersion, int prot
                 size);
 }
 
-size_t formatKey(char* out, size_t size, uint8_t id, bool longPress) {
-  return finish(snprintf(out, size, "{\"evt\":\"key\",\"id\":%u,\"press\":\"%s\"}\n", static_cast<unsigned>(id),
-                         longPress ? "long" : "short"),
-                size);
+const char* keyName(config::KeyGroup key) {
+  switch (key) {
+    case config::KeyGroup::Slot: return "slot";
+    case config::KeyGroup::Agent: return "agent";
+    case config::KeyGroup::Confirm: return "confirm";
+    case config::KeyGroup::Cancel: return "cancel";
+    case config::KeyGroup::Pause: return "pause";
+    case config::KeyGroup::Model: return "model";
+  }
+  return "";
+}
+
+size_t formatKey(char* out, size_t size, config::KeyGroup key, uint8_t n, bool longPress) {
+  const char* press = longPress ? "long" : "short";
+  // Only grouped keys carry a number
+  if (key == config::KeyGroup::Slot || key == config::KeyGroup::Agent) {
+    return finish(snprintf(out, size, "{\"evt\":\"key\",\"key\":\"%s\",\"n\":%u,\"press\":\"%s\"}\n", keyName(key),
+                           static_cast<unsigned>(n), press),
+                  size);
+  }
+  return finish(snprintf(out, size, "{\"evt\":\"key\",\"key\":\"%s\",\"press\":\"%s\"}\n", keyName(key), press), size);
 }
 
 size_t formatKnobTurn(char* out, size_t size, int delta) {
