@@ -17,5 +17,6 @@ Ein Meilenstein nach dem anderen. Jeder endet mit einem Commit und einem Häkche
 
 ## Danach
 
-- [ ] Companion in Hammerspoon (`companion/hammerspoon/`) nach FIRMWARE.md, Abschnitt 8
+- [ ] Companion in Hammerspoon (`companion/hammerspoon/`), Vorschlag und Meilensteine C1 bis C5 in [COMPANION.md](COMPANION.md)
+- [ ] Neues Tastenlayout (4 Agents, 6 belegbar, 4 unten), Entwurf in [COMPANION.md](COMPANION.md)
 - [ ] Gehäuse und Verdrahtungsplan
