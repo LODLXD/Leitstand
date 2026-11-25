@@ -5,22 +5,22 @@
 ![ESP32-S3](https://img.shields.io/badge/ESP32--S3-PlatformIO-22C55E)
 ![Arduino](https://img.shields.io/badge/Framework-Arduino-22C55E)
 ![Display](https://img.shields.io/badge/Display-DWIN_480%C3%97272-22C55E)
-![Tests](https://img.shields.io/badge/Tests-67-22C55E)
+![Tests](https://img.shields.io/badge/Tests-77-22C55E)
 
 > **In short (English):** A desk control panel for the Mac: an ESP32-S3 with a 4.3" DWIN display, a rotary knob, 14 mechanical keys and 28 LEDs. It shows the current project, its time and the state of up to four AI agents, and sends every key press to the Mac over USB. All logic lives on the Mac; the firmware only reports input and draws what it is told. Documentation is in German.
 
 Der Leitstand ist ein Bedienpult für den Schreibtisch, gebaut von Aaron und Noah für uns selbst. Er zeigt, woran gerade gearbeitet wird, wie lange schon und welcher KI-Agent auf eine Antwort wartet. Mit echten Tasten und einem Drehrad wechselt man Projekte, wählt Modelle und gibt Agents frei, ohne das Fenster zu wechseln. Das Gerät ist bewusst dumm: Die Firmware meldet nur Eingaben und zeigt an, was der Mac schickt. Kein WLAN, kein Bluetooth, keine Cloud, nur USB.
 
-![Hauptansicht: Projekt Kliqtape mit 1:42h, darunter drei Projekte mit Zeiten und Agent-Notizen, im Footer ein offenes SSH-Fenster in Türkis](docs/screenshots/ansicht-main.png)
+![Hauptansicht: links Projekt Kliqtape Branding mit laufender Uhr 1:42:07, heute und Woche, Modell; rechts vier Agents, Agent 2 lila hinterlegt, weil er etwas braucht; unten Hetzner Server braucht etwas und SSH 12 min](docs/screenshots/ansicht-main.png)
 
 | Vorschau | Übersicht | Kritische Freigabe |
 |---|---|---|
-| ![Vorschau mit hervorgehobenem Projekt](docs/screenshots/ansicht-preview.png) | ![Wochenübersicht mit Balken pro Projekt](docs/screenshots/ansicht-overview.png) | ![Kritische Freigabe mit lila Rahmen: git push origin main](docs/screenshots/ansicht-critical.png) |
+| ![Projektliste: SQL Datenbank angewählt, Kliqtape Branding läuft weiter](docs/screenshots/ansicht-preview.png) | ![Wochenübersicht mit Balken pro Projekt](docs/screenshots/ansicht-overview.png) | ![Kritische Freigabe mit lila Rahmen: git push origin main](docs/screenshots/ansicht-critical.png) |
 
 <sub>Vorschau aus der Firmware mit erfundenen Beispieldaten (`tools/preview.sh`), Schrift angenähert. Aktuelle Version: 0.2.0.</sub>
 
 > [!NOTE]
-> **Stand 0.2.0:** Display-Treiber, alle Ansichten, Protokoll, LEDs und Piepser sind fertig und getestet, das Display läuft am echten Gerät. Es fehlen die Tasten (M2), `tools/sim.py` und die Abnahme von LEDs und Piepser. Siehe [Roadmap](docs/ROADMAP.md).
+> **Stand 0.4.0:** Display, Drehrad und Drucktaster laufen am echten Gerät, mit geteilter Hauptansicht. Tasten, LEDs und Piepser sind fertig und getestet, aber noch nicht angeschlossen. Siehe [Roadmap](docs/ROADMAP.md).
 
 ## Inhalt
 
@@ -88,7 +88,7 @@ flowchart LR
 | `dwin`, `canvas` | eigener Treiber für den T5UIC1-Befehlssatz | fertig, Byte-Folgen getestet |
 | `leds`, `beeper` | LED-Farben und Animationen, Tonmuster | fertig, getestet |
 | `color_util`, `text`, `config.h` | RGB565, Umlaute, Pins und Konstanten | fertig, getestet |
-| `input` | Tasten, Encoder, Entprellung, kurz/lang | M2 |
+| `input` | Tasten, Encoder, Entprellung, kurz/lang | fertig, getestet, Rad am Gerät geprüft |
 
 Alles außer `main.cpp` kommt ohne `Arduino.h` aus und läuft in den Tests auf dem Rechner. Die Hauptschleife blockiert nie: Animationen und Töne laufen über `millis()`, und Zeichenbefehle gehen in einen 4-KB-Puffer.
 
@@ -132,6 +132,8 @@ Die Version steht in `firmware/src/version.h` und oben in [CHANGELOG.md](CHANGEL
 
 | Version | Datum | Inhalt |
 |---|---|---|
+| 0.4.0 | 25.11.2026 | Geteilte Hauptansicht, Drehrad und Tasten, Schriftwerkzeug |
+| 0.3.0 | 25.11.2026 | Neues Tastenlayout, Protokoll 2 |
 | 0.2.0 | 24.11.2026 | Display-Treiber, alle Ansichten, Protokoll, LEDs, Piepser, Schutz in `critical` |
 | 0.1.0 | 24.11.2026 | Gerüst, `hello` über USB |
 
@@ -147,13 +149,16 @@ Die Version steht in `firmware/src/version.h` und oben in [CHANGELOG.md](CHANGEL
 │   ├── SECURITY.md     kritische Freigaben
 │   ├── DECISIONS.md    Entscheidungen
 │   ├── ROADMAP.md      Meilensteine
+│   ├── DISPLAY-FONT.md eigene Schrift aufs Display bringen
 │   └── screenshots/    Vorschau der Ansichten
 ├── firmware/
 │   ├── platformio.ini
 │   ├── requirements-ci.txt   PlatformIO mit Hashes
 │   ├── src/            main.cpp, config.h, version.h, Module
 │   └── test/           Unity-Tests für env:native, Vorschau als SVG
-├── tools/preview.sh    Vorschau als PNG (headless Chrome)
+├── tools/
+│   ├── preview.sh      Vorschau als PNG (headless Chrome)
+│   └── font/           Schriftdatei fürs Display aus einer TTF (JetBrains Mono, OFL)
 ├── CHANGELOG.md
 ├── CLAUDE.md
 ├── SECURITY.md

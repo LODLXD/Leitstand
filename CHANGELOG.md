@@ -2,6 +2,21 @@
 
 Alle wichtigen Änderungen an der Firmware. Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [SemVer](https://semver.org/lang/de/). Die Version oben muss mit `FW_VERSION` in `firmware/src/version.h` übereinstimmen, sonst bricht die CI ab.
 
+## [0.4.0] - 2026-11-25
+
+### Hinzugefügt
+
+- Geteilte Hauptansicht: links Projekt, laufende Uhr, Werte und Modell, rechts die 4 Agents des aktiven Projekts, unten Meldungen aus anderen Projekten
+- Projektliste (`preview`) im selben Aufbau, das aktive Projekt läuft beim Blättern weiter
+- Neue Felder `side` und `notice` im `state`
+- Tasten, Drehrad und Drucktaster werden gelesen, entprellt und als Events gemeldet
+- Lange Projektnamen brechen links in eine zweite Zeile um
+- Werkzeug `tools/font/build_hzk.py`: baut aus einer TTF-Schrift die Schriftdatei fürs Display (JetBrains Mono)
+
+### Geändert
+
+- Drehrichtung des Rads umgedreht, am Gerät geprüft
+
 ## [0.3.0] - 2026-11-25
 
 ### Geändert
