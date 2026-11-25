@@ -1,5 +1,6 @@
 #include "ui.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #include "color_util.h"
@@ -30,6 +31,9 @@ constexpr uint16_t kLightGray = color::rgb565(0xC2, 0xC6, 0xCC);
 constexpr uint16_t kGray = color::rgb565(0x6B, 0x71, 0x78);
 constexpr uint16_t kPurple = color::rgb565(0x7F, 0x77, 0xDD);
 constexpr uint16_t kTeal = color::rgb565(0x14, 0xB8, 0xA6);
+// Split view: slightly lifted left column and stronger separators
+constexpr uint16_t kPanel = color::rgb565(0x16, 0x1B, 0x21);
+constexpr uint16_t kStrongSeparator = color::rgb565(0x3A, 0x42, 0x4C);
 
 // Region indices; the same slot always means the same thing within a view
 constexpr size_t kHeader = 0;
@@ -187,6 +191,139 @@ void layoutList(const State& state, Screen& out) {
   layoutFooter(state, out.regions[kFooter], 0, kWidth - 1, kHeight - 1);
 }
 
+// Text whose capacity is its own box, not the full line: in two columns a
+// padded redraw must never reach into the other column.
+void setBoxText(TextSlot& slot, Align align, int16_t x, int16_t y, Font font, uint16_t fg, uint16_t bg,
+                int16_t boxPixels, uint8_t fit, const char* text) {
+  setText(slot, align, x, y, font, fg, bg, fit, text);
+  slot.maxChars = charsFitting(boxPixels, font);
+}
+
+// main and preview: project, time and stats on the left, four rows on the
+// right (agents in main, projects in preview), footer with a notice from
+// another project (docs/FIRMWARE.md 7.1).
+namespace split {
+constexpr int16_t kLeft = 152;  // width of the left column
+constexpr int16_t kRowsX = kLeft + 2;
+constexpr int16_t kTextX = kRowsX + 18;
+constexpr int16_t kRowRight = kWidth - 16;
+constexpr int16_t kLeftX = 18;
+constexpr int16_t kLeftRight = kLeft - 6;
+constexpr int16_t kRowHeight = 57;
+constexpr int16_t kRowPitch = kRowHeight + 2;  // 2 px separator
+constexpr int16_t kBodyBottom = 235;
+constexpr int16_t kFooterY0 = 238;
+constexpr int16_t kAccent = 6;
+constexpr uint8_t kLayoutKey = 20;
+}  // namespace split
+
+void layoutSplit(const State& state, Screen& out) {
+  using namespace split;
+  beginScreen(out, state.view, kLayoutKey);
+  const uint16_t accent = color::rgb565(state.headerColor);
+
+  addStatic(out, kLeft, 0, kLeft + 1, kBodyBottom, kStrongSeparator);
+  addStatic(out, 0, kBodyBottom + 1, kWidth - 1, kFooterY0 - 1, kStrongSeparator);
+  for (int i = 1; i < 4; ++i) {
+    const int16_t y = static_cast<int16_t>(i * kRowPitch - 2);
+    addStatic(out, kRowsX, y, kWidth - 1, y + 1, kStrongSeparator);
+  }
+
+  // Left: project and running time
+  Region& top = out.regions[0];
+  beginRegion(top, 0, 0, kLeft - 1, 91, kPanel);
+  addRect(top, 0, 0, kAccent - 1, 91, accent);
+  setBoxText(top.texts[0], Align::Left, kLeftX, 14, Font::F10x20, kWhite, kPanel, kLeftRight - kLeftX,
+             charsFitting(kLeftRight - kLeftX, Font::F10x20), state.title);
+  setBoxText(top.texts[1], Align::Left, kLeftX, 50, Font::F16x32, kWhite, kPanel, kLeftRight - kLeftX,
+             charsFitting(kLeftRight - kLeftX, Font::F16x32), state.time);
+
+  // Left: two label/value rows (e.g. today, week)
+  Region& stats = out.regions[1];
+  beginRegion(stats, 0, 92, kLeft - 1, 155, kPanel);
+  addRect(stats, 0, 92, kAccent - 1, 155, accent);
+  for (uint8_t i = 0; i < 2; ++i) {
+    const SideEntry* e = i < state.sideCount ? &state.side[i] : nullptr;
+    const char* label = e != nullptr ? e->text : "";
+    const char* value = e != nullptr ? e->right : "";
+    const int16_t y = static_cast<int16_t>(98 + i * 22);
+    const int16_t valueWidth = static_cast<int16_t>(strlen(value) * gfx::width(Font::F8x16));
+    setBoxText(stats.texts[i * 2], Align::Left, kLeftX, y, Font::F8x16, kGray, kPanel, kLeftRight - kLeftX,
+               charsFitting(kLeftRight - kLeftX - valueWidth - gfx::width(Font::F8x16), Font::F8x16), label);
+    setBoxText(stats.texts[i * 2 + 1], Align::Right, kLeftRight, y, Font::F8x16, kLightGray, kPanel,
+               kLeftRight - kLeftX, charsFitting(kLeftRight - kLeftX, Font::F8x16), value);
+  }
+
+  // Left: third entry as a block, label above value (e.g. model)
+  Region& block = out.regions[2];
+  beginRegion(block, 0, 156, kLeft - 1, kBodyBottom, kPanel);
+  addRect(block, 0, 156, kAccent - 1, kBodyBottom, accent);
+  addRect(block, kLeftX, 160, kLeftRight - 6, 160, kSeparator);
+  const SideEntry* third = state.sideCount > 2 ? &state.side[2] : nullptr;
+  setBoxText(block.texts[0], Align::Left, kLeftX, 172, Font::F8x16, kGray, kPanel, kLeftRight - kLeftX,
+             charsFitting(kLeftRight - kLeftX, Font::F8x16), third != nullptr ? third->text : "");
+  setBoxText(block.texts[1], Align::Left, kLeftX, 194, Font::F8x16, kLightGray, kPanel, kLeftRight - kLeftX,
+             charsFitting(kLeftRight - kLeftX, Font::F8x16), third != nullptr ? third->right : "");
+
+  // Right: four rows
+  for (uint8_t i = 0; i < 4; ++i) {
+    Region& region = out.regions[3 + i];
+    const int16_t y0 = static_cast<int16_t>(i * kRowPitch);
+    const int16_t y1 = i == 3 ? kBodyBottom : static_cast<int16_t>(y0 + kRowHeight - 1);
+    if (i >= state.lineCount) {
+      beginRegion(region, kRowsX, y0, kWidth - 1, y1, kBackground);
+      continue;
+    }
+    const Line& line = state.lines[i];
+    const uint16_t lineColor = line.hasColor ? color::rgb565(line.color) : kGray;
+    // alert: filled with the line colour (agent needs something);
+    // active: highlighted with a white frame (selection in preview)
+    const bool filled = line.style == Style::Alert;
+    const bool selected = line.style == Style::Active;
+    const uint16_t bg = filled ? lineColor : (selected ? kHighlight : kBackground);
+    beginRegion(region, kRowsX, y0, kWidth - 1, y1, bg);
+    if (!filled) addRect(region, kRowsX, y0, kRowsX + kAccent - 1, y1, lineColor);
+    if (selected) {
+      addRect(region, kRowsX + kAccent, y0, kWidth - 1, y0 + 1, kWhite);
+      addRect(region, kRowsX + kAccent, y1 - 1, kWidth - 1, y1, kWhite);
+    }
+    const bool muted = line.style == Style::Muted;
+    const uint16_t fg = filled || selected ? kWhite : (muted ? kGray : kLightGray);
+    const uint16_t noteColor = filled ? kWhite : (muted ? kGray : lineColor);
+    const int16_t rightWidth = static_cast<int16_t>(strlen(line.right) * gfx::width(Font::F8x16));
+    const int16_t box = kRowRight - kTextX;
+    setBoxText(region.texts[0], Align::Left, kTextX, y0 + 9, Font::F8x16, fg, bg, box,
+               charsFitting(box - rightWidth - gfx::width(Font::F8x16), Font::F8x16), line.text);
+    setBoxText(region.texts[1], Align::Right, kRowRight, y0 + 9, Font::F8x16, filled || selected ? kWhite : kGray, bg,
+               box, charsFitting(box, Font::F8x16), line.right);
+    setBoxText(region.texts[2], Align::Left, kTextX, y0 + 31, Font::F8x16, noteColor, bg, box,
+               charsFitting(box, Font::F8x16), line.note);
+  }
+
+  // Footer: notice from another project (with its colour) or the footer text,
+  // SSH window on the right
+  Region& footer = out.regions[7];
+  beginRegion(footer, 0, kFooterY0, kWidth - 1, kHeight - 1, kBackground);
+  char window[kMaxText + 1] = "";
+  if (state.hasWindow) {
+    snprintf(window, sizeof(window), "%s%s%s", state.windowLabel,
+             state.windowLabel[0] != '\0' && state.windowRemaining[0] != '\0' ? " " : "", state.windowRemaining);
+  }
+  const int16_t windowWidth = static_cast<int16_t>(strlen(window) * gfx::width(Font::F8x16));
+  const int16_t gap = windowWidth > 0 ? 2 * gfx::width(Font::F8x16) : 0;
+  int16_t textX = kLeftX;
+  const char* text = state.footer;
+  if (state.hasNotice) {
+    addRect(footer, kLeftX, 250, kLeftX + 9, 259, color::rgb565(state.noticeColor));
+    textX = kLeftX + 18;
+    text = state.noticeText;
+  }
+  setBoxText(footer.texts[0], Align::Left, textX, 247, Font::F8x16, kLightGray, kBackground, kRowRight - textX,
+             charsFitting(kRowRight - windowWidth - gap - textX, Font::F8x16), text);
+  setBoxText(footer.texts[1], Align::Right, kRowRight, 247, Font::F8x16, kTeal, kBackground, kRowRight - kLeftX,
+             charsFitting(kRowRight - kLeftX, Font::F8x16), window);
+}
+
 void layoutCritical(const State& state, Screen& out) {
   beginScreen(out, View::Critical, 0);
   const int16_t inner0 = kFrame;
@@ -315,6 +452,8 @@ void drawRegion(const Region& region, gfx::Canvas& canvas) {
 void layoutState(const State& state, Screen& out) {
   if (state.view == View::Critical) {
     layoutCritical(state, out);
+  } else if (state.view == View::Main || state.view == View::Preview) {
+    layoutSplit(state, out);
   } else {
     layoutList(state, out);
   }

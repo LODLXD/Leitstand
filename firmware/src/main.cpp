@@ -2,7 +2,7 @@
 //
 // Thin hardware layer: moves bytes between USB, the DWIN display, the LED
 // chain and the beeper. All decisions live in Device (device.h) and are tested
-// without hardware. Inputs (keys, encoder) follow in M2, see docs/ROADMAP.md.
+// without hardware; key and encoder decoding lives in input.h.
 
 #include <Arduino.h>
 #include <FastLED.h>
@@ -10,6 +10,7 @@
 #include "config.h"
 #include "device.h"
 #include "dwin.h"
+#include "input.h"
 #include "line_reader.h"
 #include "protocol.h"
 #include "ui.h"
@@ -38,6 +39,10 @@ constexpr uint32_t kLedFrameMs = 16;  // about 60 updates per second is plenty
 uint32_t lastHandshake = 0;
 bool hostConnected = false;
 bool beeperOn = false;
+
+input::Button keys[config::KEY_COUNT];
+input::Button knobButton;
+input::Encoder knob(config::ENC_STEPS_PER_DETENT);
 
 void sendHello() {
   char line[96];
@@ -99,6 +104,33 @@ void serviceLeds(uint32_t now) {
   FastLED.show();
 }
 
+void sendLine(const char* line, size_t length) {
+  if (length > 0 && static_cast<bool>(Serial)) Serial.write(reinterpret_cast<const uint8_t*>(line), length);
+}
+
+// Reads all inputs on every loop pass. The loop never blocks, so polling is
+// fast enough for the encoder; events pass the critical filter in Device.
+void serviceInput(uint32_t now) {
+  char line[80];
+  for (uint8_t i = 0; i < config::KEY_COUNT; ++i) {
+    const config::KeyDef& key = config::KEYS[i];
+    const input::Press press = keys[i].update(digitalRead(key.pin) == LOW, now);
+    if (press == input::Press::None || !device.eventAllowed(protocol::Input::Key, key.group)) continue;
+    sendLine(line, protocol::formatKey(line, sizeof(line), key.group, key.n, press == input::Press::Long));
+  }
+
+  const input::Press press = knobButton.update(digitalRead(config::PIN_ENC_BUTTON) == LOW, now);
+  if (press != input::Press::None && device.eventAllowed(protocol::Input::KnobPress, config::KeyGroup::Slot)) {
+    sendLine(line, protocol::formatKnobPress(line, sizeof(line), press == input::Press::Long));
+  }
+
+  int8_t step = knob.update(digitalRead(config::PIN_ENC_A) == HIGH, digitalRead(config::PIN_ENC_B) == HIGH);
+  if (config::ENC_REVERSE) step = static_cast<int8_t>(-step);
+  if (step != 0 && device.eventAllowed(protocol::Input::Knob, config::KeyGroup::Slot)) {
+    sendLine(line, protocol::formatKnobTurn(line, sizeof(line), step));
+  }
+}
+
 void serviceBeeper(uint32_t now) {
   const bool on = device.beeper().isOn(now);
   if (on == beeperOn) return;
@@ -123,6 +155,11 @@ void setup() {
   Serial1.setTxBufferSize(config::DWIN_TX_BUFFER);  // must come before begin()
   Serial1.begin(config::DWIN_BAUD, SERIAL_8N1, config::PIN_DWIN_RX, config::PIN_DWIN_TX);
 
+  pinMode(config::PIN_ENC_A, INPUT_PULLUP);
+  pinMode(config::PIN_ENC_B, INPUT_PULLUP);
+  pinMode(config::PIN_ENC_BUTTON, INPUT_PULLUP);
+  for (const config::KeyDef& key : config::KEYS) pinMode(key.pin, INPUT_PULLUP);
+
   if (config::BEEPER_PASSIVE) {
     ledcAttach(config::PIN_BEEPER, config::BEEPER_TONE_HZ, 8);
   } else {
@@ -143,6 +180,7 @@ void setup() {
 void loop() {
   const uint32_t now = millis();
   serviceUsb(now);
+  serviceInput(now);
   device.tick(now);
   serviceDisplayLink(now);
   serviceScreen();
