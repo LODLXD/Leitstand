@@ -285,7 +285,8 @@ fn clock_loop(shared: Shared, runner: Runner, app: AppHandle) {
         };
         if let (Some(o), Some(tray)) = (overview, app.tray_by_id(TRAY_ID)) {
             let title = match o.projects.iter().find(|p| Some(p.project.id) == o.active) {
-                Some(p) if o.running => format!("{} {}", short(&p.project.name), clock(o.session)),
+                // Same number as the window and the device: today's total for the project
+                Some(p) if o.running => format!("{} {}", short(&p.project.name), clock(p.today)),
                 Some(p) => format!("{} gestoppt", short(&p.project.name)),
                 None => String::new(),
             };
