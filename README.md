@@ -5,11 +5,12 @@
 ![ESP32-S3](https://img.shields.io/badge/ESP32--S3-PlatformIO-22C55E)
 ![Arduino](https://img.shields.io/badge/Framework-Arduino-22C55E)
 ![Display](https://img.shields.io/badge/Display-DWIN_480%C3%97272-22C55E)
-![Tests](https://img.shields.io/badge/Tests-77-22C55E)
+![Mac-App](https://img.shields.io/badge/Mac--App-Tauri_%C2%B7_Rust_%C2%B7_React-22C55E)
+![Tests](https://img.shields.io/badge/Tests-77_Firmware_%C2%B7_48_Mac--App-22C55E)
 
-> **In short (English):** A desk control panel for the Mac: an ESP32-S3 with a 4.3" DWIN display, a rotary knob, 14 mechanical keys and 28 LEDs. It shows the current project, its time and the state of up to four AI agents, and sends every key press to the Mac over USB. All logic lives on the Mac; the firmware only reports input and draws what it is told. Documentation is in German.
+> **In short (English):** A desk control panel for the Mac: an ESP32-S3 with a 4.3" DWIN display, a rotary knob, 14 mechanical keys and 28 LEDs. It shows the current project, its time and the state of up to four AI agents, and sends every key press to the Mac over USB. All logic lives in a small menu bar app (Tauri, Rust core, React UI) that tracks time per project, runs the project keys and keeps everything local. Documentation is in German.
 
-Der Leitstand ist ein Bedienpult für den Schreibtisch, gebaut von Aaron und Noah für uns selbst. Er zeigt, woran gerade gearbeitet wird, wie lange schon und welcher KI-Agent auf eine Antwort wartet. Mit echten Tasten und einem Drehrad wechselt man Projekte, wählt Modelle und gibt Agents frei, ohne das Fenster zu wechseln. Das Gerät ist bewusst dumm: Die Firmware meldet nur Eingaben und zeigt an, was der Mac schickt. Kein WLAN, kein Bluetooth, keine Cloud, nur USB.
+Der Leitstand ist ein Bedienpult für den Schreibtisch, gebaut von Aaron und Noah für uns selbst. Er zeigt, woran gerade gearbeitet wird, wie lange schon und welcher KI-Agent auf eine Antwort wartet. Mit echten Tasten und einem Drehrad wechselt man Projekte, wählt Modelle und gibt Agents frei, ohne das Fenster zu wechseln. Das Gerät ist bewusst dumm: Die Firmware meldet nur Eingaben und zeigt an, was der Mac schickt. Kein WLAN, kein Bluetooth, keine Cloud, nur USB. Auf dem Mac läuft dazu eine kleine App in der Menüleiste: Sie erfasst die Zeit pro Projekt, führt die Projekttasten aus und speichert alles lokal.
 
 ![Hauptansicht: links Projekt Kliqtape Branding mit laufender Uhr 1:42:07, heute und Woche, Modell; rechts vier Agents, Agent 2 lila hinterlegt, weil er etwas braucht; unten Hetzner Server braucht etwas und SSH 12 min](docs/screenshots/ansicht-main.png)
 
@@ -20,11 +21,12 @@ Der Leitstand ist ein Bedienpult für den Schreibtisch, gebaut von Aaron und Noa
 <sub>Vorschau aus der Firmware mit erfundenen Beispieldaten (`tools/preview.sh`), Schrift angenähert. Aktuelle Version: 0.2.0.</sub>
 
 > [!NOTE]
-> **Stand 0.4.0:** Display, Drehrad und Drucktaster laufen am echten Gerät, mit geteilter Hauptansicht. Tasten, LEDs und Piepser sind fertig und getestet, aber noch nicht angeschlossen. Siehe [Roadmap](docs/ROADMAP.md).
+> **Stand 0.4.0:** Display, Drehrad und Drucktaster laufen am echten Gerät, mit geteilter Hauptansicht. Die Mac-App erfasst Zeiten und steuert das Gerät im Alltag. Tasten, LEDs und Piepser sind fertig und getestet, aber noch nicht angeschlossen, die Agents folgen. Siehe [Roadmap](docs/ROADMAP.md).
 
 ## Inhalt
 
 - [So funktioniert's](#so-funktionierts)
+- [Mac-App](#mac-app)
 - [Hardware](#hardware)
 - [Architektur](#architektur)
 - [Sicherheit](#sicherheit)
@@ -55,6 +57,25 @@ sequenceDiagram
 
 Das ganze Protokoll steht in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 
+## Mac-App
+
+![Mac-App, Ansicht Heute: laufendes Projekt mit großer Uhr, Zeitstrahl des Tages und Liste der Projekte](docs/screenshots/app-heute.png)
+
+| Kalender | Projekte | Einstellungen |
+|---|---|---|
+| ![Monat mit Stunden pro Tag, darunter der Tag als Zeitstrahl](docs/screenshots/app-kalender.png) | ![Name, Farbe, Ordner und die sechs Tasten eines Projekts](docs/screenshots/app-projekte.png) | ![Helligkeit, Töne, Modell und Datenordner](docs/screenshots/app-einstellungen.png) |
+
+<sub>Screenshots mit erfundenen Demo-Daten. Version 0.1.0, noch nicht veröffentlicht.</sub>
+
+- **Zeiterfassung wie mit einem Buzzer:** Drehrad wählt das Projekt, Drücken startet und stoppt. Gerät, Fenster und Menüleiste zeigen dieselbe Zeit.
+- **Kalender** mit Monatsübersicht und Zeitstrahl von 0 bis 24 Uhr, Einträge nachtragen und korrigieren.
+- **Projekte** mit Farbe, Ordnern und sechs frei belegbaren Tasten: Ordner oder Adresse öffnen, Befehl ausführen, Dienst ein- und ausschalten, Status prüfen (z. B. CI).
+- **Ehrliche Zeiten:** Schläft der Mac, stoppt der Timer beim Einschlafen und fragt danach. Ein Tag zählt bis 4 Uhr früh. Nach einem Absturz fehlen höchstens 5 Sekunden.
+- **Lokal:** eine SQLite-Datei auf dem Mac, kein Konto, keine Cloud, keine Schrift oder Daten aus dem Netz.
+- **Zugänglich:** alle Bedienelemente mit Namen für VoiceOver, heller und dunkler Modus.
+
+Aufbau, Bauen und Signieren: [docs/COMPANION.md](docs/COMPANION.md).
+
 ## Hardware
 
 | Teil | Details |
@@ -72,6 +93,12 @@ Pinbelegung und Display-Befehle: [docs/FIRMWARE.md](docs/FIRMWARE.md), Abschnitt
 
 ```mermaid
 flowchart LR
+  subgraph Mac[Mac-App]
+    UIW[Fenster und Menüleiste<br/>React] <--> C[controller<br/>Rust]
+    C <--> E[engine]
+    C <--> S[(SQLite)]
+  end
+  C <-- JSON-Zeilen über USB --> USB
   USB[USB-CDC] <--> P[protocol]
   P --> UI[ui] --> D[dwin] --> LCD[DWIN-Display]
   P --> L[leds] --> WS[WS2812B]
@@ -89,6 +116,8 @@ flowchart LR
 | `leds`, `beeper` | LED-Farben und Animationen, Tonmuster | fertig, getestet |
 | `color_util`, `text`, `config.h` | RGB565, Umlaute, Pins und Konstanten | fertig, getestet |
 | `input` | Tasten, Encoder, Entprellung, kurz/lang | fertig, getestet, Rad am Gerät geprüft |
+
+Auf dem Mac entscheidet `engine` (ohne Ein- und Ausgabe, wie die Firmware testbar), was das Gerät zeigt; `controller` verbindet sie mit der Datenbank und den Tasten, die App selbst schiebt nur Bytes und startet Prozesse.
 
 Alles außer `main.cpp` kommt ohne `Arduino.h` aus und läuft in den Tests auf dem Rechner. Die Hauptschleife blockiert nie: Animationen und Töne laufen über `millis()`, und Zeichenbefehle gehen in einen 4-KB-Puffer.
 
@@ -113,6 +142,17 @@ python3 -m venv .venv
 ```
 
 Hochladen über die Buchse **USB**, nicht **COM**.
+
+**Mac-App** (Rust über `rustup`, Node 22 oder neuer):
+
+```sh
+cd companion
+npm ci
+npx tauri dev                    # Entwicklung
+cargo test --workspace           # Tests für den Kern
+npx tauri build --bundles app    # Leitstand.app bauen
+scripts/screenshots.sh           # Screenshots mit Demo-Daten
+```
 
 > [!IMPORTANT]
 > Manche ESP32-S3-Boards (Nachbauten, verkauft als N16R8) haben einen Flash-Chip XMC XM25QH128A, den der Standard-Bootloader ablehnt: Der ESP startet dann endlos neu, im Log steht `XMC flash startup fail`. Für diese Boards `-e leitstand-xmc-a` statt `-e leitstand` nutzen, mit gepatchtem Bootloader ([Hintergrund](docs/DECISIONS.md)).
@@ -151,6 +191,11 @@ Die Version steht in `firmware/src/version.h` und oben in [CHANGELOG.md](CHANGEL
 │   ├── ROADMAP.md      Meilensteine
 │   ├── DISPLAY-FONT.md eigene Schrift aufs Display bringen
 │   └── screenshots/    Vorschau der Ansichten
+├── companion/          Mac-App (Tauri)
+│   ├── core/           Rust: engine, store, controller, Tasten, Zeiten (getestet)
+│   ├── src-tauri/      Rust: Menüleiste, USB, Prozesse für die Tasten
+│   ├── src/            React: Heute, Kalender, Projekte, Einstellungen
+│   └── scripts/        Screenshots mit Demo-Daten
 ├── firmware/
 │   ├── platformio.ini
 │   ├── requirements-ci.txt   PlatformIO mit Hashes
@@ -165,12 +210,12 @@ Die Version steht in `firmware/src/version.h` und oben in [CHANGELOG.md](CHANGEL
 └── LICENSE
 ```
 
-Später dazu: `companion/` (Mac-App mit Tauri, siehe [COMPANION.md](docs/COMPANION.md)).
-
 ## Grenzen und Ideen
 
 - Am Gerät bisher nur mit Display getestet (Ausrichtung `0`, alle Ansichten). Tasten, LEDs und Piepser sind noch nicht angeschlossen, offen ist u. a., ob der Piepser aktiv oder passiv ist.
 - Die Vorschau nähert die Display-Schrift nur an. Die echten Schriften liegen im Display.
+- Die Mac-App ist nur ad-hoc signiert. Zum Weitergeben braucht sie eine Developer ID und Notarisierung ([COMPANION.md](docs/COMPANION.md)).
+- Leerlauf ohne Ruhezustand erkennt die App noch nicht. Die Agents (Claude-Code-Hooks) fehlen noch.
 - Die Display-Schrift kann nur ASCII. Umlaute werden zu `ae`, `oe`, `ue`, `ss`.
 - Offene Punkte stehen in [docs/PROTOCOL.md](docs/PROTOCOL.md), [docs/SPEC.md](docs/SPEC.md) und [docs/SECURITY.md](docs/SECURITY.md).
 

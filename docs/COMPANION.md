@@ -1,6 +1,14 @@
 # Companion: die Mac-App
 
-> Stand 25.11.2026, abgestimmt mit Aaron. Noch nichts davon ist gebaut, nur ein Spielprogramm zum Ausprobieren der Bedienung.
+> Stand 26.11.2026. C1 und C2 sind gebaut und laufen im Alltag auf Aarons Mac (Version 0.1.0, noch kein Release). Bauen und installieren: [unten](#bauen-installieren-signieren).
+
+![Mac-App, Ansicht Heute: laufendes Projekt Kliqtape Branding mit 3:57:11, Zeitstrahl des Tages, Liste der Projekte mit Zeiten heute und in der Woche](screenshots/app-heute.png)
+
+| Kalender | Projekte | Einstellungen |
+|---|---|---|
+| ![Monatsansicht mit Stunden und Projektfarben pro Tag, darunter der Tag als Zeitstrahl von 0 bis 24 Uhr](screenshots/app-kalender.png) | ![Projekt bearbeiten: Name, Farbe, Ordner und die sechs Tasten](screenshots/app-projekte.png) | ![Helligkeit von Display und LEDs, Töne, Modell, Datenordner](screenshots/app-einstellungen.png) |
+
+<sub>Screenshots mit erfundenen Demo-Daten (`companion/scripts/screenshots.sh`).</sub>
 
 Das Gerät ist absichtlich dumm (siehe [FIRMWARE.md](FIRMWARE.md), Abschnitt 1): Es zeigt an, was der Mac schickt, und meldet Tasten und Drehrad. **Projekte, Zeiten, Agents und was eine Taste bedeutet, entscheidet die App auf dem Mac.** Ohne sie zeigt der Leitstand nur „Nicht verbunden“.
 
@@ -51,7 +59,7 @@ Leitstand.app (Tauri)
 ```
 
 - **`engine` ohne Ein- und Ausgabe:** bekommt Events und die Uhrzeit, liefert den nächsten `state`. Damit lässt sich die Bedienung ohne Gerät testen, wie die Firmware. Die Logik des Spielprogramms zieht hierhin um.
-- **Daten** in `~/Library/Application Support/Leitstand/leitstand.sqlite`, ein Backup ist eine Datei.
+- **Daten** in `~/Library/Application Support/io.github.lodlxd.leitstand/leitstand.sqlite`, ein Backup ist eine Datei.
 - **Hooks:** Claude Code ruft bei „arbeitet“, „braucht etwas“, „fertig“ und vor kritischen Aktionen einen kleinen Befehl auf, der an den lokalen Empfang schickt. Nur von 127.0.0.1, mit einem Token aus den Einstellungen.
 - **Ort im Repo:** `companion/` (Tauri-Projekt), Tests für `engine` und `store` in der CI.
 
@@ -65,15 +73,49 @@ Leitstand.app (Tauri)
 
 ## Meilensteine
 
-- [ ] **C1: Kern, Gerät, Projekte, Timer.** SQLite, Verbindung mit Neuverbinden, Bedienung am Rad wie im Spielprogramm. *Abnahme:* ersetzt das Spielprogramm im Alltag, ausstecken und einstecken ohne Neustart
-- [ ] **C2: Fenster für Projekte und Zeiten.** Anlegen, Tasten belegen, Einträge korrigieren und nachtragen
+- [x] **C1: Kern, Gerät, Projekte, Timer.** SQLite, Verbindung mit Neuverbinden, Bedienung am Rad wie im Spielprogramm. *Abnahme:* ersetzt das Spielprogramm im Alltag, ausstecken und einstecken ohne Neustart
+- [x] **C2: Fenster für Projekte und Zeiten.** Anlegen, umbenennen, archivieren und zurückholen, Tasten belegen, Einträge korrigieren und nachtragen, Kalender mit Zeitstrahl
 - [ ] **C3: Leerlauf.** Nach 10 Minuten ohne Eingabe am Mac fragt die App beim Zurückkommen, ob die Zeit zählt
+  - Schon da: Schläft der Mac, endet der Eintrag beim Einschlafen, und die App fragt nach dem Aufwachen (weiter, Pause mitzählen, gestoppt lassen). **Offen:** Leerlauf ohne Ruhezustand
 - [ ] **C4: Agents.** Claude-Code-Hooks, Agent-Tasten, Verlauf, `insights`
 - [ ] **C5: Auswertung und Export**
 - [ ] **C6: OpenProject.** Projekte übernehmen, Zeiten als Zeitbuchung zurückschreiben ([API v3, Time entries](https://www.openproject.org/docs/api/endpoints/time_entries))
 - [ ] **C7: Kritische Freigaben.** Sicherheitsschlüssel, `critical`, SSH-Fenster
 
 Bewusst nicht: eigenes Konto oder eigene Cloud, Diagramme vor einer zuverlässigen Erfassung.
+
+## Zeiten
+
+- **Ein Tag zählt bis 4 Uhr früh.** „Heute“ und „Woche“ (am Gerät, im Fenster, in der Menüleiste) beginnen um 4 Uhr, damit Arbeit über Mitternacht beim Abend bleibt und die Uhr um 0 Uhr nicht auf null springt. Der Kalender zeigt dagegen echte Kalendertage von 0 bis 24 Uhr.
+- **Große Uhr** überall gleich: heutige Zeit des aktiven Projekts. Die laufende Sitzung steht klein daneben.
+- **Ruhezustand:** Springt die Uhrzeit zwischen zwei Takten um mehr als 60 s, hat der Mac geschlafen. Der laufende Eintrag endet beim Einschlafen, am Gerät steht „Ruhezustand: gestoppt“, das Fenster fragt nach.
+- **Absturz:** Der laufende Eintrag wird alle 5 s gesichert. Nach einem Neustart ist der Timer gestoppt, nie still weitergelaufen.
+
+## Bauen, installieren, signieren
+
+Voraussetzungen: Rust (über `rustup`), Node 22 oder neuer, Xcode-Befehlszeilenwerkzeuge.
+
+```sh
+cd companion
+npm ci
+npx tauri dev                    # Entwicklung mit Neuladen
+npx tauri build --bundles app    # Leitstand.app in target/release/bundle/macos/
+cp -R target/release/bundle/macos/Leitstand.app /Applications/
+
+cargo test --workspace           # Tests für Kern (engine, store, controller)
+npm run build                    # Typen prüfen und Oberfläche bauen
+scripts/screenshots.sh           # Screenshots mit Demo-Daten nach docs/screenshots/
+```
+
+Die App läuft in der Menüleiste, ohne Symbol im Dock. Das Fenster öffnet sich über die Menüleiste oder mit langem Druck aufs Drehrad.
+
+**Signatur:** Das App-Paket wird beim Bauen ad-hoc versiegelt (`signingIdentity: "-"` in `tauri.conf.json`). Das reicht für den eigenen Mac. Zum Weitergeben braucht es eine Signatur mit einer Developer ID und eine Beglaubigung bei Apple (Notarisierung), dafür ist ein Apple-Developer-Konto nötig. Sobald es das gibt:
+
+1. Zertifikat „Developer ID Application“ in den Schlüsselbund laden
+2. In `tauri.conf.json` `signingIdentity` auf den Namen des Zertifikats setzen
+3. Beim Bauen `APPLE_ID`, `APPLE_PASSWORD` (App-spezifisches Passwort) und `APPLE_TEAM_ID` setzen, Tauri lässt die App dann notarisieren
+
+Die Schrift ist JetBrains Mono (OFL), mitgeliefert über `@fontsource/jetbrains-mono`, wie auf dem Display. Die App lädt nichts aus dem Netz.
 
 ## Offen
 

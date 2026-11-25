@@ -18,5 +18,6 @@ Ein Meilenstein nach dem anderen. Jeder endet mit einem Commit und einem Häkche
 ## Danach
 
 - [ ] Mac-App mit Tauri (`companion/`), Plan und Meilensteine C1 bis C7 in [COMPANION.md](COMPANION.md)
+  - C1 und C2 fertig (26.11.): Timer am Rad, Projekte, Tasten, Kalender, Ruhezustand. **Offen:** C3 bis C7, vor allem die Agents (C4)
 - [x] Neues Tastenlayout (4 Agents, 6 belegbar, 4 unten): Protokoll 2 und Firmware 0.3.0. Am Gerät noch nicht verdrahtet
 - [ ] Gehäuse und Verdrahtungsplan
