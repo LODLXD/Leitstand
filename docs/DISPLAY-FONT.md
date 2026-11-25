@@ -27,7 +27,11 @@ Aufbau der Datei: für jede Größe der Reihe nach (6×12, 8×16, 10×20, 12×24
 1. microSD-Karte mit **FAT32** formatieren, Zuordnungseinheit 4096 Byte.
 2. Den Ordner `DWIN_SET` (nur mit `0T5UIC1.HZK` darin) ins Hauptverzeichnis der Karte kopieren.
 3. Display ausschalten (USB vom ESP ziehen), Karte in den Schacht auf der Rückseite der Display-Platine stecken, wieder einschalten.
-4. Etwas warten, bis das Display mit dem Einspielen fertig ist (wie es das anzeigt, ist für dieses Display nicht geprüft). Ausschalten, Karte ziehen, einschalten.
+4. Während des Einspielens ist der Bildschirm blau, danach startet er neu oder wird rot (laut Handbuch des T5UIC1). Ausschalten, Karte ziehen, einschalten.
+
+## Warum nicht über die serielle Leitung
+
+Laut Handbuch (T5UIC1 Kernel Application Guide, Abschnitt 3 „SD/SDHC interface“) kommen Schriften und Bilder nur über die SD-Karte ins Display. Über die serielle Leitung lassen sich nur ein 32-KB-Zwischenspeicher, 16 KB Datenspeicher (`0x31`, `0x32`) und Bilder (`0x33`) schreiben, nicht der Schriftspeicher (384 KB). Auslesen lässt sich der Schriftspeicher auch nicht.
 
 ## Zurück zur Originalschrift
 
@@ -38,4 +42,4 @@ Vorher die Originaldateien sichern: Das Display-Update von Creality für den End
 - Nur ASCII 0 bis 127, also weiter `ae oe ue ss` statt Umlauten. Umlaute wären möglich, wenn die Firmware sie auf freie Plätze (0 bis 31) legt und die Datei dort die Zeichen enthält. Erst sinnvoll, wenn die Schrift am Gerät läuft.
 - Die Vorschau (`tools/preview.sh`) zeichnet weiter mit einer Ersatzschrift.
 
-Quellen: [Display-Update per SD-Karte](https://github.com/mriscoc/Ender3V2S1/wiki/How-to-update-the-display), [Hinweise zur Schriftdatei](https://cr6community-support-team.gitbook.io/cr6comm-touchscreen-refactored-firmware-docs/installation-guidelines/flashing-help), [T5UIC1-Werkzeuge](https://github.com/ihrapsa/T5UIC1-DWIN-toolset).
+Quellen: [T5UIC1 Kernel Application Guide (englisch)](https://github.com/ihrapsa/T5UIC1-DWIN-toolset/blob/main/T5UIC1.Kernel.Application.Guide-en-v2.0%28translated%29.pdf), [Display-Update per SD-Karte](https://github.com/mriscoc/Ender3V2S1/wiki/How-to-update-the-display), [Hinweise zur Schriftdatei](https://cr6community-support-team.gitbook.io/cr6comm-touchscreen-refactored-firmware-docs/installation-guidelines/flashing-help), [T5UIC1-Werkzeuge](https://github.com/ihrapsa/T5UIC1-DWIN-toolset).
