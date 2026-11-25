@@ -20,10 +20,11 @@ export default function Today({ data, run }: { data: Overview; run: Run }) {
           <span className="label">{data.running ? "Läuft" : "Gestoppt"}</span>
           <strong>{active?.name ?? "Kein Projekt"}</strong>
           <span className="muted">
-            heute {hours(active?.today ?? 0)} · Woche {hours(active?.week ?? 0)} · {data.model}
+            Sitzung {data.running ? hours(data.session) : "-"} · Woche {hours(active?.week ?? 0)} · {data.model}
           </span>
         </div>
-        <div className="now-clock">{clock(data.running ? data.session : 0)}</div>
+        {/* Same big number as the device: today's total for the project */}
+        <div className="now-clock">{clock(active?.today ?? 0)}</div>
         {active &&
           (data.running ? (
             <button className="primary" onClick={() => run(api.stop)}>
