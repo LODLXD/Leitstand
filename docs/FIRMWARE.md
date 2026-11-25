@@ -286,7 +286,7 @@ Header "Modell wählen". Zeilen = Modelle, aktuell gewähltes als `active`. Foot
 
 ## 8. Bedienlogik des Drehrads
 
-Die Firmware meldet nur `knob`-Events. **Was sie bewirken, entscheidet der Mac.** Diese Tabelle ist die Vorgabe für den Companion (`companion/hammerspoon/`) und zum Verständnis hier dokumentiert.
+Die Firmware meldet nur `knob`-Events. **Was sie bewirken, entscheidet der Mac.** Diese Tabelle ist die Vorgabe für die Mac-App (`companion/`) und zum Verständnis hier dokumentiert.
 
 | Situation | Drehen | Kurz drücken | Lang drücken |
 |---|---|---|---|

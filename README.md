@@ -165,7 +165,7 @@ Die Version steht in `firmware/src/version.h` und oben in [CHANGELOG.md](CHANGEL
 └── LICENSE
 ```
 
-Später dazu: `tools/sim.py` und `companion/hammerspoon/`.
+Später dazu: `companion/` (Mac-App mit Tauri, siehe [COMPANION.md](docs/COMPANION.md)).
 
 ## Grenzen und Ideen
 
