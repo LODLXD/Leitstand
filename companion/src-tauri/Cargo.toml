@@ -1,0 +1,15 @@
+[package]
+name = "leitstand"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "=2.7.6", features = [] }
+
+[dependencies]
+leitstand-core = { path = "../core" }
+serde_json = "=1.0.154"
+serialport = { version = "=4.10.1", default-features = false }
+tauri = { version = "=2.12.7", features = ["tray-icon", "image-png"] }
