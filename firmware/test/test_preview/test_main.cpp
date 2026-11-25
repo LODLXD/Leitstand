@@ -53,11 +53,11 @@ const Example kExamples[] = {
      "{\"cmd\":\"state\",\"view\":\"mode\",\"header\":{\"title\":\"Modell w\xC3\xA4hlen\",\"color\":\"#3b82f6\"},"
      "\"lines\":[{\"text\":\"Schnell\",\"style\":\"normal\"},{\"text\":\"Ausgewogen\",\"style\":\"active\"},"
      "{\"text\":\"Gruendlich\",\"style\":\"normal\"}],"
-     "\"footer\":\"Rad: w\xC3\xA4hlen \xC2\xB7 Dr\xC3\xBC" "cken: \xC3\xBC" "bernehmen \xC2\xB7 MODE: abbrechen\"}"},
+     "\"footer\":\"Rad: w\xC3\xA4hlen \xC2\xB7 Dr\xC3\xBC" "cken: \xC3\xBC" "bernehmen \xC2\xB7 Modell: abbrechen\"}"},
     {"ansicht-critical",
      "{\"cmd\":\"state\",\"view\":\"critical\",\"header\":{\"title\":\"Kritische Freigabe\"},"
      "\"lines\":[{\"text\":\"Kliqtape \xC2\xB7 Agent 2\"},{\"text\":\"git push\"},{\"text\":\"origin main\"}],"
-     "\"footer\":\"Stick beruehren \xC2\xB7 Ablehnen mit X\",\"dock\":\"touch\"}"},
+     "\"footer\":\"Stick beruehren \xC2\xB7 Abbrechen zum Ablehnen\",\"dock\":\"touch\"}"},
     {"ansicht-boot", nullptr},
     {"ansicht-offline", nullptr},
 };
