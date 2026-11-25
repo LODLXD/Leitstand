@@ -64,6 +64,11 @@ constexpr size_t DWIN_TX_RESERVE = 2048;
 
 // Longest accepted JSON line from the Mac; longer lines are dropped whole.
 constexpr size_t LINE_BUFFER = 2048;
+// USB receive queue. The core's default of 256 bytes is smaller than one
+// state line (about 700 bytes); when it is full the USB interrupt drops the
+// rest of the packet, the JSON breaks and the device falls back to
+// "offline". Room for two full lines keeps a slow loop pass harmless.
+constexpr size_t USB_RX_BUFFER = 2 * LINE_BUFFER;
 
 // Beeper type is unknown until tested (docs/FIRMWARE.md 3): an active beeper
 // sounds with a plain HIGH, a passive one only clicks and needs a tone.
