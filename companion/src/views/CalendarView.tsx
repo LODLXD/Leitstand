@@ -232,7 +232,7 @@ function DayDetail(props: {
 
 function EntryRow({ entry, project, onEdit }: { entry: Entry; project?: Project; onEdit: () => void }) {
   return (
-    <li className="row">
+    <li className="row entry">
       <span className="swatch" style={{ background: project?.color }} />
       <span className="name">
         {project?.name ?? "Gelöschtes Projekt"}

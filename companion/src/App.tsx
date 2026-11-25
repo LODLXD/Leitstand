@@ -14,7 +14,11 @@ const TABS: { id: Tab; label: string }[] = [
 ];
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>("today");
+  // #calendar etc. opens a tab directly (also used for the screenshots)
+  const [tab, setTab] = useState<Tab>(() => {
+    const fromHash = location.hash.slice(1) as Tab;
+    return TABS.some((t) => t.id === fromHash) ? fromHash : "today";
+  });
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState<string | null>(null);
 

@@ -98,9 +98,10 @@ textarea { font-family: var(--mono); font-size: 12px; width: 100%; resize: verti
 
 .list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 .list > li + li { border-top: 1px solid var(--line); }
-.row { display: grid; grid-template-columns: 12px minmax(0, 1fr) 90px 64px 64px auto; gap: 12px; align-items: center; padding: 9px 14px; }
+.row { display: grid; grid-template-columns: 12px minmax(0, 1fr) 90px 64px 64px 84px; gap: 12px; align-items: center; padding: 9px 14px; }
 .row.active { background: var(--hi); }
 .row.empty, .row.editing { display: block; }
+.row.entry { grid-template-columns: 12px minmax(0, 1fr) auto 64px 96px; }
 .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .meter { height: 6px; border-radius: 3px; background: var(--hi); overflow: hidden; }
 .meter span { display: block; height: 100%; }

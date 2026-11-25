@@ -86,7 +86,8 @@ function ProjectEditor({ id, data, run }: { id: number; data: Overview; run: Run
   const [detail, setDetail] = useState<ProjectDetail | null>(null);
   const [name, setName] = useState("");
   const [color, setColor] = useState("");
-  const [slot, setSlot] = useState<number | null>(null);
+  // ?slot=3 opens a key's editor right away (used for the screenshots)
+  const [slot, setSlot] = useState<number | null>(() => Number(new URLSearchParams(location.search).get("slot")) || null);
   const [confirmArchive, setConfirmArchive] = useState(false);
 
   const load = useCallback(async () => {
