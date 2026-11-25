@@ -73,7 +73,8 @@ Projekte und Agent-Zustände kommen aus austauschbaren Quellen mit derselben Sch
 
 ## Offen
 
-- **Neues Tastenlayout** (siehe unten): ändert Firmware und Protokoll, sollte vor C2 feststehen
+- **Neues Tastenlayout** (siehe unten): Bedienung am 25.11.2026 festgelegt, Umsetzung in Firmware und Protokoll vor C2
+- **Modell wechseln aus VS Code heraus:** prüfen, welcher Weg trägt (siehe „Modell-Taste und Claude Code“)
 - Welcher Sicherheitsschlüssel und wie Hammerspoon die Berührung prüft (C5)
 - OpenProject: welche Instanz, Zugang per API-Token
 
@@ -94,3 +95,27 @@ Folgen für die Firmware (eigener PR, Protokollversion 2):
 - **Tasten mit Namen statt Nummern:** `{"evt":"key","key":"agent","n":2,"press":"short"}`, `"key":"slot"`, `"confirm"`, `"cancel"`, `"pause"`, `"model"`. Nummern müssten bei jeder Layout-Änderung neu gezählt werden
 - **`state`:** `agents` (4 Zustände) und `slots` (6 × Farbe und Modus) statt eines gemeinsamen `slots`-Felds
 - **`critical`:** nur noch `cancel` wird gesendet (bisher ✗, Taste 8)
+
+### Festgelegt am 25.11.2026
+
+- **Tasten mit Namen** im Protokoll, wie oben beschrieben
+- **Abbrechen und Bestätigen** liegen nicht nebeneinander oder bekommen deutlich andere Kappen. In `critical` wirkt nur Abbrechen
+- **Agent-Tasten:** kurz zeigt die letzten Aktionen des Agents auf dem Display, lang holt sein Fenster nach vorn
+- **Farben statt Display-Leiste:** jeder Agent hat eine feste Farbe, seine Taste leuchtet darin. Der Zustand steckt in der Helligkeit und Bewegung, nicht in der Farbe: gedimmt = wartet nicht, hell = arbeitet, pulsierend = braucht mich. So bleibt die Zuordnung Taste zu Agent immer gleich
+- **Belegbare Tasten sind immer projektbezogen.** Keine freien Aktionen, damit der Überblick bleibt
+- **Pausieren:** kurz hält den Projekt-Timer an, lang zusätzlich Ton und Benachrichtigungen („Nicht stören“). Der Ring zeigt die Pause sichtbar an (langsam gelb pulsierend)
+- **Modell:** Druck öffnet die Auswahl, Drehrad wählt, Druck aufs Rad übernimmt, zweiter Druck auf Modell bricht ab
+
+### Modell-Taste und Claude Code
+
+Das Gerät und der Companion wählen nur aus. Ob die Wahl im laufenden Claude Code in VS Code ankommt, hängt vom Weg ab:
+
+| Weg | Wirkt auf | Bewertung |
+|---|---|---|
+| `model` in den Claude-Code-Einstellungen setzen | neue Sitzungen | sauber, aber nicht für die laufende Sitzung |
+| `/model …` per Hammerspoon ins Eingabefeld tippen | laufende Sitzung im Vordergrund | funktioniert, ist aber empfindlich (Fokus, Fenster, Tippen während der Eingabe) |
+| nur anzeigen und erinnern | nichts | Notlösung |
+
+Vorschlag: Einstellungen für neue Sitzungen als Standard, Tippen in die laufende Sitzung als Zusatz nach Bestätigung am Gerät. Vor C3 am echten VS Code prüfen.
+
+Bestätigen und Abbrechen für Rückfragen von Claude Code lassen sich über Hooks lösen: ein Hook fragt den Companion und wartet auf die Taste. Auch das wird in C3 geprüft.
