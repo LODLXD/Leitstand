@@ -1,19 +1,57 @@
-//! SQLite storage: projects, time entries and a few settings.
+//! SQLite storage: projects, their folders and buttons, time entries and a
+//! few settings.
 //!
 //! A running entry carries `running = 1` and an `end` that the app moves
 //! forward every few seconds (heartbeat). If the app or the Mac dies, the
 //! entry ends at the last heartbeat instead of counting the downtime.
 
+use std::fmt;
+
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
-pub use rusqlite::Error;
+use crate::buttons::{Button, default_buttons};
+
+#[derive(Debug)]
+pub enum Error {
+    Db(rusqlite::Error),
+    /// Input the user can fix; the message is shown as is.
+    Invalid(String),
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::Db(e) => write!(f, "Datenbankfehler: {e}"),
+            Error::Invalid(msg) => f.write_str(msg),
+        }
+    }
+}
+
+impl From<rusqlite::Error> for Error {
+    fn from(e: rusqlite::Error) -> Self {
+        Error::Db(e)
+    }
+}
+
+fn invalid<T>(msg: &str) -> Result<T, Error> {
+    Err(Error::Invalid(msg.to_string()))
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Project {
     pub id: i64,
     pub name: String,
     pub color: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Entry {
+    pub id: i64,
+    pub project_id: i64,
+    pub start: i64,
+    pub end: i64,
+    pub running: bool,
 }
 
 pub struct Store {
@@ -41,6 +79,17 @@ CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS project_folders (
+  project_id INTEGER NOT NULL REFERENCES projects(id),
+  path TEXT NOT NULL,
+  PRIMARY KEY (project_id, path)
+);
+CREATE TABLE IF NOT EXISTS buttons (
+  project_id INTEGER NOT NULL REFERENCES projects(id),
+  slot INTEGER NOT NULL CHECK (slot BETWEEN 1 AND 6),
+  config TEXT NOT NULL,
+  PRIMARY KEY (project_id, slot)
+);
 ";
 
 /// Example projects for the first start, so the device shows something
@@ -51,6 +100,17 @@ pub const EXAMPLES: [(&str, &str); 4] = [
     ("SQL Datenbank", "#f97316"),
     ("Hetzner Server", "#ec4899"),
 ];
+
+/// Folders are stored without a trailing slash, so `/a/b` and `/a/b/` are the
+/// same folder and prefix matching stays simple.
+fn normalize_folder(path: &str) -> Result<String, Error> {
+    let p = path.trim();
+    if !p.starts_with('/') {
+        return invalid("Der Ordner muss ein vollständiger Pfad sein, z. B. /Users/du/Developer/projekt.");
+    }
+    let p = p.trim_end_matches('/');
+    Ok(if p.is_empty() { "/".to_string() } else { p.to_string() })
+}
 
 impl Store {
     pub fn open(path: &std::path::Path) -> Result<Self, Error> {
@@ -81,6 +141,25 @@ impl Store {
         Ok(true)
     }
 
+    /// One-time step for databases from before the keys existed: projects
+    /// without any key get the default buttons. Runs once, so a project the
+    /// user cleared on purpose stays empty afterwards.
+    pub fn migrate_default_buttons(&self) -> Result<(), Error> {
+        if self.setting("migrated_buttons")?.is_some() {
+            return Ok(());
+        }
+        let mut stmt = self.conn.prepare(
+            "SELECT id FROM projects WHERE NOT EXISTS (SELECT 1 FROM buttons b WHERE b.project_id = projects.id)",
+        )?;
+        let ids: Vec<i64> = stmt.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+        for id in ids {
+            for button in default_buttons() {
+                self.set_button(id, &button)?;
+            }
+        }
+        self.set_setting("migrated_buttons", "1")
+    }
+
     // --- projects ---
 
     pub fn projects(&self) -> Result<Vec<Project>, Error> {
@@ -88,9 +167,10 @@ impl Store {
             .conn
             .prepare("SELECT id, name, color FROM projects WHERE archived = 0 ORDER BY position, id")?;
         let rows = stmt.query_map([], |r| Ok(Project { id: r.get(0)?, name: r.get(1)?, color: r.get(2)? }))?;
-        rows.collect()
+        Ok(rows.collect::<Result<_, _>>()?)
     }
 
+    /// New projects start with the default buttons (docs/COMPANION.md).
     pub fn add_project(&self, name: &str, color: &str) -> Result<i64, Error> {
         let position: i64 =
             self.conn.query_row("SELECT COALESCE(MAX(position), -1) + 1 FROM projects", [], |r| r.get(0))?;
@@ -98,7 +178,11 @@ impl Store {
             "INSERT INTO projects (name, color, position) VALUES (?1, ?2, ?3)",
             params![name, color, position],
         )?;
-        Ok(self.conn.last_insert_rowid())
+        let id = self.conn.last_insert_rowid();
+        for button in default_buttons() {
+            self.set_button(id, &button)?;
+        }
+        Ok(id)
     }
 
     pub fn update_project(&self, id: i64, name: &str, color: &str) -> Result<(), Error> {
@@ -109,6 +193,106 @@ impl Store {
     /// Archived projects keep their time entries, they only leave the lists.
     pub fn archive_project(&self, id: i64) -> Result<(), Error> {
         self.conn.execute("UPDATE projects SET archived = 1 WHERE id = ?1", params![id])?;
+        Ok(())
+    }
+
+    /// Name and colour of any project, archived ones included (for old
+    /// entries in the calendar).
+    pub fn all_projects(&self) -> Result<Vec<Project>, Error> {
+        let mut stmt = self.conn.prepare("SELECT id, name, color FROM projects ORDER BY position, id")?;
+        let rows = stmt.query_map([], |r| Ok(Project { id: r.get(0)?, name: r.get(1)?, color: r.get(2)? }))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    // --- folders ---
+
+    pub fn folders(&self, project_id: i64) -> Result<Vec<String>, Error> {
+        let mut stmt = self.conn.prepare("SELECT path FROM project_folders WHERE project_id = ?1 ORDER BY rowid")?;
+        let rows = stmt.query_map(params![project_id], |r| r.get(0))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    pub fn add_folder(&self, project_id: i64, path: &str) -> Result<(), Error> {
+        let path = normalize_folder(path)?;
+        let owner: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT p.name FROM project_folders f JOIN projects p ON p.id = f.project_id
+                 WHERE f.path = ?1 AND f.project_id != ?2 AND p.archived = 0",
+                params![path, project_id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if let Some(name) = owner {
+            return Err(Error::Invalid(format!("Der Ordner gehört schon zu „{name}“.")));
+        }
+        self.conn.execute(
+            "INSERT OR IGNORE INTO project_folders (project_id, path) VALUES (?1, ?2)",
+            params![project_id, path],
+        )?;
+        Ok(())
+    }
+
+    pub fn remove_folder(&self, project_id: i64, path: &str) -> Result<(), Error> {
+        self.conn.execute(
+            "DELETE FROM project_folders WHERE project_id = ?1 AND path = ?2",
+            params![project_id, normalize_folder(path)?],
+        )?;
+        Ok(())
+    }
+
+    /// The project whose folder contains `path`; the deepest folder wins, so
+    /// a sub-project inside a bigger repo can have its own project.
+    pub fn project_for_path(&self, path: &str) -> Result<Option<i64>, Error> {
+        let path = normalize_folder(path)?;
+        let mut stmt = self.conn.prepare(
+            "SELECT f.project_id, f.path FROM project_folders f JOIN projects p ON p.id = f.project_id
+             WHERE p.archived = 0",
+        )?;
+        let mut best: Option<(i64, usize)> = None;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
+        for row in rows {
+            let (id, folder) = row?;
+            let inside = path == folder || path.starts_with(&format!("{}/", folder.trim_end_matches('/')));
+            if inside && best.is_none_or(|(_, len)| folder.len() > len) {
+                best = Some((id, folder.len()));
+            }
+        }
+        Ok(best.map(|(id, _)| id))
+    }
+
+    // --- buttons ---
+
+    pub fn buttons(&self, project_id: i64) -> Result<Vec<Button>, Error> {
+        let mut stmt = self.conn.prepare("SELECT config FROM buttons WHERE project_id = ?1 ORDER BY slot")?;
+        let rows = stmt.query_map(params![project_id], |r| r.get::<_, String>(0))?;
+        let mut out = Vec::new();
+        for row in rows {
+            // A config written by a newer app version is skipped, not fatal
+            if let Ok(button) = serde_json::from_str::<Button>(&row?) {
+                out.push(button);
+            }
+        }
+        Ok(out)
+    }
+
+    pub fn button(&self, project_id: i64, slot: u8) -> Result<Option<Button>, Error> {
+        Ok(self.buttons(project_id)?.into_iter().find(|b| b.slot == slot))
+    }
+
+    pub fn set_button(&self, project_id: i64, button: &Button) -> Result<(), Error> {
+        button.validate().map_err(Error::Invalid)?;
+        let config = serde_json::to_string(button).expect("button serializes");
+        self.conn.execute(
+            "INSERT INTO buttons (project_id, slot, config) VALUES (?1, ?2, ?3)
+             ON CONFLICT(project_id, slot) DO UPDATE SET config = excluded.config",
+            params![project_id, button.slot, config],
+        )?;
+        Ok(())
+    }
+
+    pub fn clear_button(&self, project_id: i64, slot: u8) -> Result<(), Error> {
+        self.conn.execute("DELETE FROM buttons WHERE project_id = ?1 AND slot = ?2", params![project_id, slot])?;
         Ok(())
     }
 
@@ -146,26 +330,99 @@ impl Store {
 
     /// (project, start) of the running entry.
     pub fn running(&self) -> Result<Option<(i64, i64)>, Error> {
-        self.conn
+        Ok(self
+            .conn
             .query_row("SELECT project_id, start FROM entries WHERE running = 1", [], |r| Ok((r.get(0)?, r.get(1)?)))
-            .optional()
+            .optional()?)
     }
 
     /// Seconds a project was tracked between `from` and `to`. A running entry
     /// counts up to `to`, not only to its last heartbeat.
     pub fn seconds(&self, project_id: i64, from: i64, to: i64) -> Result<i64, Error> {
-        self.conn.query_row(
+        Ok(self.conn.query_row(
             "SELECT COALESCE(SUM(MAX(0, MIN(CASE WHEN running = 1 THEN ?3 ELSE end END, ?3) - MAX(start, ?2))), 0)
              FROM entries WHERE project_id = ?1 AND start < ?3",
             params![project_id, from, to],
             |r| r.get(0),
-        )
+        )?)
+    }
+
+    /// Entries overlapping `from..to`. A running entry ends at `now`.
+    pub fn entries(&self, from: i64, to: i64, now: i64) -> Result<Vec<Entry>, Error> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, project_id, start, CASE WHEN running = 1 THEN MAX(end, ?3) ELSE end END, running
+             FROM entries WHERE start < ?2 AND (CASE WHEN running = 1 THEN MAX(end, ?3) ELSE end END) > ?1
+             ORDER BY start",
+        )?;
+        let rows = stmt.query_map(params![from, to, now], |r| {
+            Ok(Entry { id: r.get(0)?, project_id: r.get(1)?, start: r.get(2)?, end: r.get(3)?, running: r.get(4)? })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    fn check_range(&self, id: Option<i64>, start: i64, end: i64, now: i64) -> Result<(), Error> {
+        if end <= start {
+            return invalid("Das Ende muss nach dem Anfang liegen.");
+        }
+        if end > now + 60 {
+            return invalid("Einträge in der Zukunft gehen nicht.");
+        }
+        let clash: i64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM entries WHERE id != ?1 AND start < ?3
+             AND (CASE WHEN running = 1 THEN MAX(end, ?4) ELSE end END) > ?2",
+            params![id.unwrap_or(-1), start, end, now],
+            |r| r.get(0),
+        )?;
+        if clash > 0 {
+            return invalid("Der Eintrag überschneidet sich mit einem anderen.");
+        }
+        Ok(())
+    }
+
+    /// A forgotten block of work, added afterwards.
+    pub fn add_entry(&self, project_id: i64, start: i64, end: i64, now: i64) -> Result<i64, Error> {
+        self.check_range(None, start, end, now)?;
+        self.conn.execute(
+            "INSERT INTO entries (project_id, start, end, running) VALUES (?1, ?2, ?3, 0)",
+            params![project_id, start, end],
+        )?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    /// Changes project and times. The running entry keeps running: only its
+    /// project and start can change.
+    pub fn update_entry(&self, id: i64, project_id: i64, start: i64, end: i64, now: i64) -> Result<(), Error> {
+        let running: bool = self
+            .conn
+            .query_row("SELECT running FROM entries WHERE id = ?1", params![id], |r| r.get(0))
+            .optional()?
+            .ok_or_else(|| Error::Invalid("Den Eintrag gibt es nicht mehr.".into()))?;
+        let end = if running { now } else { end };
+        self.check_range(Some(id), start, end, now)?;
+        if running {
+            self.conn
+                .execute("UPDATE entries SET project_id = ?2, start = ?3 WHERE id = ?1", params![id, project_id, start])?;
+        } else {
+            self.conn.execute(
+                "UPDATE entries SET project_id = ?2, start = ?3, end = ?4 WHERE id = ?1",
+                params![id, project_id, start, end],
+            )?;
+        }
+        Ok(())
+    }
+
+    pub fn delete_entry(&self, id: i64) -> Result<(), Error> {
+        let deleted = self.conn.execute("DELETE FROM entries WHERE id = ?1 AND running = 0", params![id])?;
+        if deleted == 0 {
+            return invalid("Der laufende Eintrag lässt sich nicht löschen. Erst den Timer stoppen.");
+        }
+        Ok(())
     }
 
     // --- settings ---
 
     pub fn setting(&self, key: &str) -> Result<Option<String>, Error> {
-        self.conn.query_row("SELECT value FROM settings WHERE key = ?1", params![key], |r| r.get(0)).optional()
+        Ok(self.conn.query_row("SELECT value FROM settings WHERE key = ?1", params![key], |r| r.get(0)).optional()?)
     }
 
     pub fn set_setting(&self, key: &str, value: &str) -> Result<(), Error> {
@@ -180,6 +437,7 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::buttons::Action;
 
     fn store() -> Store {
         Store::open_in_memory().unwrap()
@@ -201,7 +459,7 @@ mod tests {
         s.add_project("B", "#222222").unwrap();
         s.archive_project(a).unwrap();
         assert_eq!(s.projects().unwrap().len(), 1);
-        s.update_project(a, "A2", "#333333").unwrap();
+        assert_eq!(s.all_projects().unwrap().len(), 2);
     }
 
     #[test]
@@ -245,7 +503,6 @@ mod tests {
         let p = s.add_project("A", "#111111").unwrap();
         s.start_entry(p, 1000).unwrap();
         s.heartbeat(1060).unwrap();
-        // app gone for an hour, then restarted
         assert_eq!(s.close_dangling().unwrap(), Some(p));
         assert_eq!(s.seconds(p, 0, 10_000).unwrap(), 60);
         assert_eq!(s.running().unwrap(), None);
@@ -258,5 +515,87 @@ mod tests {
         s.set_setting("model", "2").unwrap();
         s.set_setting("model", "3").unwrap();
         assert_eq!(s.setting("model").unwrap().as_deref(), Some("3"));
+    }
+
+    #[test]
+    fn folders_and_the_deepest_match() {
+        let s = store();
+        let repo = s.add_project("Repo", "#111111").unwrap();
+        let sub = s.add_project("Teil", "#222222").unwrap();
+        s.add_folder(repo, "/Users/x/Developer/repo/").unwrap();
+        s.add_folder(sub, "/Users/x/Developer/repo/apps/web").unwrap();
+        assert_eq!(s.folders(repo).unwrap(), ["/Users/x/Developer/repo"]);
+        assert_eq!(s.project_for_path("/Users/x/Developer/repo").unwrap(), Some(repo));
+        assert_eq!(s.project_for_path("/Users/x/Developer/repo/src").unwrap(), Some(repo));
+        assert_eq!(s.project_for_path("/Users/x/Developer/repo/apps/web/src").unwrap(), Some(sub));
+        // a sibling with the same prefix is not inside
+        assert_eq!(s.project_for_path("/Users/x/Developer/repo-old").unwrap(), None);
+        assert!(matches!(s.add_folder(sub, "/Users/x/Developer/repo"), Err(Error::Invalid(_))));
+        assert!(matches!(s.add_folder(sub, "relativ/pfad"), Err(Error::Invalid(_))));
+        s.remove_folder(repo, "/Users/x/Developer/repo").unwrap();
+        assert!(s.folders(repo).unwrap().is_empty());
+    }
+
+    #[test]
+    fn old_projects_get_buttons_once() {
+        let s = store();
+        let p = s.add_project("A", "#111111").unwrap();
+        for b in s.buttons(p).unwrap() {
+            s.clear_button(p, b.slot).unwrap();
+        }
+        s.migrate_default_buttons().unwrap();
+        assert_eq!(s.buttons(p).unwrap().len(), default_buttons().len());
+        for b in s.buttons(p).unwrap() {
+            s.clear_button(p, b.slot).unwrap();
+        }
+        s.migrate_default_buttons().unwrap();
+        assert!(s.buttons(p).unwrap().is_empty(), "runs only once");
+    }
+
+    #[test]
+    fn new_projects_get_the_default_buttons() {
+        let s = store();
+        let p = s.add_project("A", "#111111").unwrap();
+        let buttons = s.buttons(p).unwrap();
+        assert_eq!(buttons.len(), default_buttons().len());
+        let custom = Button {
+            slot: 4,
+            label: "Seite".into(),
+            action: Action::Open { target: "http://localhost:8095".into(), app: String::new() },
+        };
+        s.set_button(p, &custom).unwrap();
+        assert_eq!(s.button(p, 4).unwrap(), Some(custom));
+        s.clear_button(p, 4).unwrap();
+        assert_eq!(s.button(p, 4).unwrap(), None);
+    }
+
+    #[test]
+    fn entries_can_be_added_edited_and_deleted() {
+        let s = store();
+        let a = s.add_project("A", "#111111").unwrap();
+        let b = s.add_project("B", "#222222").unwrap();
+        let id = s.add_entry(a, 1000, 2000, 10_000).unwrap();
+        assert!(matches!(s.add_entry(a, 1500, 2500, 10_000), Err(Error::Invalid(_))), "overlap");
+        assert!(matches!(s.add_entry(a, 3000, 2900, 10_000), Err(Error::Invalid(_))), "end before start");
+        assert!(matches!(s.add_entry(a, 9000, 20_000, 10_000), Err(Error::Invalid(_))), "future");
+        s.update_entry(id, b, 1200, 1800, 10_000).unwrap();
+        let e = &s.entries(0, 10_000, 10_000).unwrap()[0];
+        assert_eq!((e.project_id, e.start, e.end), (b, 1200, 1800));
+        s.delete_entry(id).unwrap();
+        assert!(s.entries(0, 10_000, 10_000).unwrap().is_empty());
+    }
+
+    #[test]
+    fn running_entry_can_move_its_start_but_not_be_deleted() {
+        let s = store();
+        let a = s.add_project("A", "#111111").unwrap();
+        s.start_entry(a, 5000).unwrap();
+        let id = s.entries(0, 9000, 6000).unwrap()[0].id;
+        s.update_entry(id, a, 4000, 0, 6000).unwrap();
+        assert_eq!(s.running().unwrap(), Some((a, 4000)));
+        assert!(matches!(s.delete_entry(id), Err(Error::Invalid(_))));
+        let listed = &s.entries(0, 9000, 6500).unwrap()[0];
+        assert!(listed.running);
+        assert_eq!(listed.end, 6500);
     }
 }

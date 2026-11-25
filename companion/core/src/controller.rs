@@ -1,20 +1,22 @@
 //! Glue between engine and store: turns device lines into effects, carries
 //! them out against the database and builds the next `state` line. The app
-//! only moves bytes and calls these methods; everything here is testable
-//! with an in-memory database.
+//! only moves bytes, runs processes and calls these methods; everything here
+//! is testable with an in-memory database.
 
 use std::collections::HashMap;
 
-use serde::Serialize;
-use serde_json::json;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
+use crate::buttons::{self, Button, Light, Preset};
 use crate::engine::{Effect, Engine, MODELS, Snapshot, Totals};
 use crate::protocol::{Event, parse_event};
-use crate::store::{Error, Project, Store};
+use crate::store::{Entry, Error, Project, Store};
 use crate::time::{day_start, week_start};
 
 const KEY_ACTIVE: &str = "active_project";
 const KEY_MODEL: &str = "model";
+const KEY_DEVICE: &str = "device";
 
 /// What the window and the menu bar show.
 #[derive(Debug, Clone, Serialize)]
@@ -35,18 +37,66 @@ pub struct ProjectRow {
     pub week: i64,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct ProjectDetail {
+    #[serde(flatten)]
+    pub project: Project,
+    pub folders: Vec<String>,
+    pub buttons: Vec<Button>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Calendar {
+    /// Archived projects included, so old entries keep name and colour.
+    pub projects: Vec<Project>,
+    pub entries: Vec<Entry>,
+}
+
+/// Device settings from the window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeviceSettings {
+    /// Display backlight, percent
+    pub display: u8,
+    /// LEDs, percent (the firmware caps them at 20 % of full power anyway)
+    pub leds: u8,
+    pub sound: bool,
+}
+
+impl Default for DeviceSettings {
+    fn default() -> Self {
+        Self { display: 60, leds: 100, sound: true }
+    }
+}
+
+/// A project key was pressed; the app runs it and reports back.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActionRequest {
+    pub project_id: i64,
+    pub button: Button,
+    pub folder: Option<String>,
+}
+
 pub struct Controller {
     store: Store,
     engine: Engine,
     active: Option<i64>,
     model: usize,
     device: Option<String>,
+    device_settings: DeviceSettings,
     open_window: bool,
+    lights: HashMap<(i64, u8), Light>,
+    actions: Vec<ActionRequest>,
+    device_lines: Vec<String>,
 }
 
 impl Controller {
     pub fn new(store: Store) -> Result<Self, Error> {
-        store.seed_examples_if_empty()?;
+        let fresh = store.seed_examples_if_empty()?;
+        if fresh {
+            // Examples already got their buttons; nothing to migrate
+            store.set_setting("migrated_buttons", "1")?;
+        }
+        store.migrate_default_buttons()?;
         // A timer that was running when the app stopped ends at its last
         // heartbeat; after a restart the timer is stopped, never resumed.
         let was_running = store.close_dangling()?;
@@ -57,7 +107,20 @@ impl Controller {
             .filter(|id| projects.iter().any(|p| p.id == *id))
             .or_else(|| projects.first().map(|p| p.id));
         let model = store.setting(KEY_MODEL)?.and_then(|v| v.parse().ok()).unwrap_or(2).min(MODELS.len() - 1);
-        Ok(Self { store, engine: Engine::new(), active, model, device: None, open_window: false })
+        let device_settings =
+            store.setting(KEY_DEVICE)?.and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default();
+        Ok(Self {
+            store,
+            engine: Engine::new(),
+            active,
+            model,
+            device: None,
+            device_settings,
+            open_window: false,
+            lights: HashMap::new(),
+            actions: Vec::new(),
+            device_lines: Vec::new(),
+        })
     }
 
     fn totals(&self, projects: &[Project], now: i64) -> Result<HashMap<i64, Totals>, Error> {
@@ -73,20 +136,45 @@ impl Controller {
         Ok(self.store.running()?.filter(|(p, _)| Some(*p) == self.active).map(|(_, s)| s))
     }
 
-    /// Handles one line from the device. Returns lines to send back (beeps).
-    pub fn on_line(&mut self, line: &str, now: i64, now_ms: u64) -> Result<Vec<String>, Error> {
-        let Some(event) = parse_event(line) else { return Ok(vec![]) };
+    fn slot_leds(&self, projects: &[Project], now_ms: u64) -> Result<Vec<Value>, Error> {
+        let Some(project) = projects.iter().find(|p| Some(p.id) == self.active) else {
+            return Ok(vec![]);
+        };
+        let buttons = self.store.buttons(project.id)?;
+        Ok((1..=6u8)
+            .map(|slot| {
+                let light = buttons
+                    .iter()
+                    .any(|b| b.slot == slot)
+                    .then(|| self.lights.get(&(project.id, slot)).copied().unwrap_or(Light::Idle));
+                buttons::led(light, &project.color, now_ms)
+            })
+            .collect())
+    }
+
+    /// Handles one line from the device.
+    pub fn on_line(&mut self, line: &str, now: i64, now_ms: u64) -> Result<(), Error> {
+        let Some(event) = parse_event(line) else { return Ok(()) };
         if let Event::Hello { firmware, protocol } = &event {
             self.device = Some(format!("Firmware {firmware}, Protokoll {protocol}"));
+            // A fresh device knows nothing about brightness and sound
+            self.queue_device_settings();
         }
         let projects = self.store.projects()?;
         let totals = self.totals(&projects, now)?;
         let running_since = self.running_since()?;
         let effects = {
-            let snap = Snapshot { projects: &projects, active: self.active, running_since, totals: &totals, model: self.model, now };
+            let snap = Snapshot {
+                projects: &projects,
+                active: self.active,
+                running_since,
+                totals: &totals,
+                model: self.model,
+                now,
+                slot_leds: &[],
+            };
             self.engine.handle(&event, &snap, now_ms)
         };
-        let mut out = Vec::new();
         for effect in effects {
             match effect {
                 Effect::Start(id) => self.store.start_entry(id, now)?,
@@ -99,11 +187,25 @@ impl Controller {
                     self.model = i;
                     self.store.set_setting(KEY_MODEL, &i.to_string())?;
                 }
-                Effect::Beep(pattern) => out.push(json!({"cmd": "beep", "pattern": pattern}).to_string()),
+                Effect::Beep(pattern) => self.device_lines.push(json!({"cmd": "beep", "pattern": pattern}).to_string()),
                 Effect::OpenWindow => self.open_window = true,
+                Effect::Button(slot) => self.press_button(slot, now_ms)?,
             }
         }
-        Ok(out)
+        Ok(())
+    }
+
+    fn press_button(&mut self, slot: u8, now_ms: u64) -> Result<(), Error> {
+        let Some(project_id) = self.active else { return Ok(()) };
+        let Some(button) = self.store.button(project_id, slot)? else { return Ok(()) };
+        let folder = self.store.folders(project_id)?.into_iter().next();
+        if button.needs_folder() && folder.is_none() {
+            // Nothing to run in: show it as failed instead of guessing a folder
+            self.lights.insert((project_id, slot), Light::Failed { until_ms: now_ms + buttons::RESULT_MS });
+            return Ok(());
+        }
+        self.actions.push(ActionRequest { project_id, button, folder });
+        Ok(())
     }
 
     fn set_active(&mut self, id: i64) -> Result<(), Error> {
@@ -123,9 +225,10 @@ impl Controller {
         self.store.heartbeat(now)
     }
 
-    pub fn state_line(&self, now: i64) -> Result<String, Error> {
+    pub fn state_line(&self, now: i64, now_ms: u64) -> Result<String, Error> {
         let projects = self.store.projects()?;
         let totals = self.totals(&projects, now)?;
+        let slot_leds = self.slot_leds(&projects, now_ms)?;
         let snap = Snapshot {
             projects: &projects,
             active: self.active,
@@ -133,8 +236,38 @@ impl Controller {
             totals: &totals,
             model: self.model,
             now,
+            slot_leds: &slot_leds,
         };
         Ok(self.engine.state(&snap).to_string())
+    }
+
+    /// Lines for the device besides `state` (beeps, brightness, sound).
+    pub fn take_device_lines(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.device_lines)
+    }
+
+    /// Key presses the app has to carry out.
+    pub fn take_actions(&mut self) -> Vec<ActionRequest> {
+        std::mem::take(&mut self.actions)
+    }
+
+    /// The app reports what a key's action is doing.
+    pub fn set_light(&mut self, project_id: i64, slot: u8, light: Light) {
+        self.lights.insert((project_id, slot), light);
+    }
+
+    /// Status keys of all projects, for the app to check periodically.
+    pub fn status_buttons(&self) -> Result<Vec<ActionRequest>, Error> {
+        let mut out = Vec::new();
+        for p in self.store.projects()? {
+            let folder = self.store.folders(p.id)?.into_iter().next();
+            for button in self.store.buttons(p.id)? {
+                if matches!(button.action, buttons::Action::Status { .. }) && folder.is_some() {
+                    out.push(ActionRequest { project_id: p.id, button, folder: folder.clone() });
+                }
+            }
+        }
+        Ok(out)
     }
 
     /// True once after a long press asked for the window.
@@ -144,6 +277,12 @@ impl Controller {
 
     pub fn device_lost(&mut self) {
         self.device = None;
+    }
+
+    fn queue_device_settings(&mut self) {
+        let s = self.device_settings;
+        self.device_lines.push(json!({"cmd": "brightness", "display": s.display, "leds": s.leds}).to_string());
+        self.device_lines.push(json!({"cmd": "sound", "on": s.sound}).to_string());
     }
 
     // --- for the window and the menu bar ---
@@ -202,16 +341,93 @@ impl Controller {
         }
         Ok(())
     }
+
+    pub fn project_detail(&self, id: i64) -> Result<ProjectDetail, Error> {
+        let project = self
+            .store
+            .all_projects()?
+            .into_iter()
+            .find(|p| p.id == id)
+            .ok_or_else(|| Error::Invalid("Das Projekt gibt es nicht mehr.".into()))?;
+        Ok(ProjectDetail { folders: self.store.folders(id)?, buttons: self.store.buttons(id)?, project })
+    }
+
+    pub fn add_folder(&mut self, project_id: i64, path: &str) -> Result<(), Error> {
+        self.store.add_folder(project_id, path)
+    }
+
+    pub fn remove_folder(&mut self, project_id: i64, path: &str) -> Result<(), Error> {
+        self.store.remove_folder(project_id, path)
+    }
+
+    pub fn set_button(&mut self, project_id: i64, button: &Button) -> Result<(), Error> {
+        self.lights.remove(&(project_id, button.slot));
+        self.store.set_button(project_id, button)
+    }
+
+    pub fn clear_button(&mut self, project_id: i64, slot: u8) -> Result<(), Error> {
+        self.lights.remove(&(project_id, slot));
+        self.store.clear_button(project_id, slot)
+    }
+
+    pub fn presets(&self) -> Vec<Preset> {
+        buttons::presets()
+    }
+
+    pub fn calendar(&self, from: i64, to: i64, now: i64) -> Result<Calendar, Error> {
+        Ok(Calendar { projects: self.store.all_projects()?, entries: self.store.entries(from, to, now)? })
+    }
+
+    pub fn add_entry(&mut self, project_id: i64, start: i64, end: i64, now: i64) -> Result<i64, Error> {
+        self.store.add_entry(project_id, start, end, now)
+    }
+
+    pub fn update_entry(&mut self, id: i64, project_id: i64, start: i64, end: i64, now: i64) -> Result<(), Error> {
+        self.store.update_entry(id, project_id, start, end, now)
+    }
+
+    pub fn delete_entry(&mut self, id: i64) -> Result<(), Error> {
+        self.store.delete_entry(id)
+    }
+
+    pub fn device_settings(&self) -> DeviceSettings {
+        self.device_settings
+    }
+
+    pub fn set_device_settings(&mut self, s: DeviceSettings) -> Result<(), Error> {
+        let s = DeviceSettings { display: s.display.min(100), leds: s.leds.min(100), sound: s.sound };
+        self.device_settings = s;
+        self.store.set_setting(KEY_DEVICE, &serde_json::to_string(&s).expect("settings serialize"))?;
+        self.queue_device_settings();
+        Ok(())
+    }
+
+    pub fn models(&self) -> Vec<&'static str> {
+        MODELS.to_vec()
+    }
+
+    pub fn set_model(&mut self, index: usize) -> Result<(), Error> {
+        if index >= MODELS.len() {
+            return Err(Error::Invalid("Dieses Modell gibt es nicht.".into()));
+        }
+        self.model = index;
+        self.store.set_setting(KEY_MODEL, &index.to_string())
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::buttons::Action;
 
     const NOW: i64 = 1_795_624_200; // Wed 2026-11-25 17:30 CET
 
     fn controller() -> Controller {
         Controller::new(Store::open_in_memory().unwrap()).unwrap()
+    }
+
+    fn state(c: &Controller, now: i64, now_ms: u64) -> Value {
+        serde_json::from_str(&c.state_line(now, now_ms).unwrap()).unwrap()
     }
 
     #[test]
@@ -226,8 +442,8 @@ mod tests {
     #[test]
     fn knob_press_starts_and_time_adds_up() {
         let mut c = controller();
-        let beeps = c.on_line(r#"{"evt":"knob","press":"short"}"#, NOW, 0).unwrap();
-        assert_eq!(beeps, [r#"{"cmd":"beep","pattern":"click"}"#]);
+        c.on_line(r#"{"evt":"knob","press":"short"}"#, NOW, 0).unwrap();
+        assert_eq!(c.take_device_lines(), [r#"{"cmd":"beep","pattern":"click"}"#]);
         c.heartbeat(NOW + 30).unwrap();
         let o = c.overview(NOW + 90).unwrap();
         assert!(o.running);
@@ -247,8 +463,7 @@ mod tests {
         assert_eq!(o.active, Some(o.projects[1].project.id));
         assert_eq!(o.projects[0].today, 60);
         assert_eq!(o.projects[1].today, 40);
-        let state: serde_json::Value = serde_json::from_str(&c.state_line(NOW + 100).unwrap()).unwrap();
-        assert_eq!(state["header"]["title"], "Libsignal");
+        assert_eq!(state(&c, NOW + 100, 52_000)["header"]["title"], "Libsignal");
     }
 
     #[test]
@@ -282,12 +497,77 @@ mod tests {
     }
 
     #[test]
-    fn hello_is_remembered_and_long_press_asks_for_the_window() {
+    fn hello_sends_settings_and_long_press_asks_for_the_window() {
         let mut c = controller();
+        c.set_device_settings(DeviceSettings { display: 40, leds: 50, sound: false }).unwrap();
+        c.take_device_lines();
         c.on_line(r#"{"evt":"hello","fw":"0.4.0","proto":2}"#, NOW, 0).unwrap();
         assert_eq!(c.overview(NOW).unwrap().device.as_deref(), Some("Firmware 0.4.0, Protokoll 2"));
+        assert_eq!(
+            c.take_device_lines(),
+            [r#"{"cmd":"brightness","display":40,"leds":50}"#, r#"{"cmd":"sound","on":false}"#]
+        );
         c.on_line(r#"{"evt":"knob","press":"long"}"#, NOW, 0).unwrap();
         assert!(c.take_open_window());
         assert!(!c.take_open_window());
+    }
+
+    #[test]
+    fn project_key_without_folder_fails_visibly() {
+        let mut c = controller();
+        c.on_line(r#"{"evt":"key","key":"slot","n":1,"press":"short"}"#, NOW, 1000).unwrap();
+        assert!(c.take_actions().is_empty());
+        let leds = &state(&c, NOW, 2000)["slots"];
+        assert_eq!(leds[0]["mode"], "blink"); // failed: red
+        assert_eq!(leds[1]["mode"], "dim"); // assigned, idle
+        assert_eq!(leds[2]["mode"], "off"); // not assigned
+        assert_eq!(state(&c, NOW, 20_000)["slots"][0]["mode"], "dim");
+    }
+
+    #[test]
+    fn project_key_with_folder_asks_the_app_to_run_it() {
+        let mut c = controller();
+        let id = c.overview(NOW).unwrap().active.unwrap();
+        c.add_folder(id, "/Users/x/Developer/kliqtape").unwrap();
+        c.on_line(r#"{"evt":"key","key":"slot","n":1,"press":"short"}"#, NOW, 0).unwrap();
+        let actions = c.take_actions();
+        assert_eq!(actions.len(), 1);
+        assert_eq!(actions[0].folder.as_deref(), Some("/Users/x/Developer/kliqtape"));
+        assert_eq!(actions[0].button.label, "VS Code");
+        c.set_light(id, 1, Light::Running);
+        assert_eq!(state(&c, NOW, 0)["slots"][0]["mode"], "pulse");
+        // empty key: nothing happens
+        c.on_line(r#"{"evt":"key","key":"slot","n":4,"press":"short"}"#, NOW, 0).unwrap();
+        assert!(c.take_actions().is_empty());
+    }
+
+    #[test]
+    fn status_buttons_need_a_folder() {
+        let mut c = controller();
+        let id = c.overview(NOW).unwrap().active.unwrap();
+        let ci = Button { slot: 5, label: "CI".into(), action: Action::Status { command: "gh pr checks".into(), every: 60 } };
+        c.set_button(id, &ci).unwrap();
+        assert!(c.status_buttons().unwrap().is_empty());
+        c.add_folder(id, "/tmp/x").unwrap();
+        assert_eq!(c.status_buttons().unwrap()[0].button, ci);
+    }
+
+    #[test]
+    fn calendar_includes_archived_projects() {
+        let mut c = controller();
+        let id = c.overview(NOW).unwrap().projects[0].project.id;
+        c.add_entry(id, NOW - 7200, NOW - 3600, NOW).unwrap();
+        c.archive_project(id, NOW).unwrap();
+        let cal = c.calendar(NOW - 86_400, NOW, NOW).unwrap();
+        assert_eq!(cal.entries.len(), 1);
+        assert!(cal.projects.iter().any(|p| p.id == id));
+    }
+
+    #[test]
+    fn model_from_the_window() {
+        let mut c = controller();
+        c.set_model(0).unwrap();
+        assert_eq!(c.overview(NOW).unwrap().model, "Haiku 5.5");
+        assert!(c.set_model(9).is_err());
     }
 }

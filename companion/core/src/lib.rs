@@ -2,6 +2,7 @@
 //! touching the device, the window or the clock. The app feeds it events and
 //! the current time and carries out what it returns (docs/COMPANION.md).
 
+pub mod buttons;
 pub mod controller;
 pub mod engine;
 pub mod protocol;

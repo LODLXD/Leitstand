@@ -34,6 +34,8 @@ pub enum Effect {
     SetModel(usize),
     Beep(&'static str),
     OpenWindow,
+    /// A project key (1 to 6) was pressed in the main view.
+    Button(u8),
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -52,6 +54,8 @@ pub struct Snapshot<'a> {
     pub model: usize,
     /// unix seconds
     pub now: i64,
+    /// LEDs of the six project keys, already worked out by the controller.
+    pub slot_leds: &'a [Value],
 }
 
 impl Snapshot<'_> {
@@ -107,6 +111,8 @@ impl Engine {
                 }
             }
             (View::Main, Event::KnobPress(Press::Long)) => out.push(Effect::OpenWindow),
+            (View::Main, Event::Key(Key::Slot(n), Press::Short)) => out.push(Effect::Button(*n)),
+            (View::Main, Event::Key(Key::Slot(_), Press::Long)) => out.push(Effect::OpenWindow),
             (View::Main, Event::Key(Key::Model, Press::Short)) => {
                 self.view = View::Mode;
                 self.model_sel = snap.model.min(MODELS.len() - 1);
@@ -167,6 +173,7 @@ impl Engine {
                     _ => json!({"color": "#000000", "mode": "off"}),
                 },
                 "fkeys": "on",
+                "slots": snap.slot_leds,
             })
         };
 
@@ -282,6 +289,7 @@ mod tests {
                 totals: &self.totals,
                 model: 2,
                 now: 1600,
+                slot_leds: &[],
             }
         }
     }
@@ -392,6 +400,16 @@ mod tests {
         assert_eq!(lines.len(), 4);
         assert_eq!(lines[3]["text"], "Fuenftes");
         assert_eq!(lines[3]["style"], "active");
+    }
+
+    #[test]
+    fn project_keys_only_act_in_the_main_view() {
+        let f = Fixture::new();
+        let mut e = Engine::new();
+        assert_eq!(e.handle(&Event::Key(Key::Slot(3), Press::Short), &f.snap(), 0), [Effect::Button(3)]);
+        assert_eq!(e.handle(&Event::Key(Key::Slot(3), Press::Long), &f.snap(), 0), [Effect::OpenWindow]);
+        e.handle(&Event::Knob(1), &f.snap(), 0);
+        assert!(e.handle(&Event::Key(Key::Slot(3), Press::Short), &f.snap(), 0).is_empty());
     }
 
     #[test]
