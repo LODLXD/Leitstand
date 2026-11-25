@@ -1,0 +1,5 @@
+# Workspace: `core` holds everything that can be tested without the device or
+# a window (engine, store, protocol); `src-tauri` is the thin app around it.
+[workspace]
+members = ["core", "src-tauri"]
+resolver = "2"
