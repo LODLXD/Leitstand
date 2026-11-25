@@ -4,8 +4,7 @@ Das DWIN-Display hat seine Schriften im eigenen Speicher. Die Firmware wählt nu
 
 Gewählt: **JetBrains Mono** (Medium, ohne Ligaturen), Lizenz SIL Open Font License 1.1, siehe [tools/font/OFL.txt](../tools/font/OFL.txt).
 
-> [!WARNING]
-> **Noch nicht am Gerät ausprobiert.** Das Einspielen überschreibt die eingebaute Schrift. Geht etwas schief, sieht der Text falsch aus, bis eine andere Schriftdatei eingespielt ist. Die Originaldatei lässt sich aus dem Display nicht auslesen.
+**Am Gerät eingespielt am 25.11.2026, läuft.** Das Einspielen überschreibt die eingebaute Schrift. Die Originaldatei lässt sich aus dem Display nicht auslesen.
 
 ## Datei bauen
 
@@ -24,10 +23,14 @@ Aufbau der Datei: für jede Größe der Reihe nach (6×12, 8×16, 10×20, 12×24
 
 ## Aufs Display spielen
 
-1. microSD-Karte mit **FAT32** formatieren, Zuordnungseinheit 4096 Byte.
-2. Den Ordner `DWIN_SET` (nur mit `0T5UIC1.HZK` darin) ins Hauptverzeichnis der Karte kopieren.
+1. microSD-Karte mit **FAT32** und 4096 Byte pro Block formatieren. Am Mac geht das ohne Administratorrechte, bei einer Karte bis 8 GB ergibt das automatisch 4-KB-Blöcke (vorher mit `diskutil list` die richtige Partition suchen):
+   ```sh
+   diskutil eraseVolume FAT32 LEITSTAND /dev/diskNs1
+   ```
+   **Geprüft:** Mit FAT16 und 32-KB-Blöcken hat das Display die Karte nicht gelesen.
+2. Den Ordner `DWIN_SET` (nur mit `0T5UIC1.HZK` darin) ins Hauptverzeichnis der Karte kopieren. Die versteckte Begleitdatei `._0T5UIC1.HZK`, die macOS anlegt, hat nicht gestört.
 3. Display ausschalten (USB vom ESP ziehen), Karte in den Schacht auf der Rückseite der Display-Platine stecken, wieder einschalten.
-4. Während des Einspielens ist der Bildschirm blau, danach startet er neu oder wird rot (laut Handbuch des T5UIC1). Ausschalten, Karte ziehen, einschalten.
+4. Der Bildschirm wird blau (Einspielen) und dann rot (fertig). Ausschalten, **Karte ziehen**, einschalten. Bleibt die Karte drin, spielt das Display die Schrift bei jedem Start neu ein.
 
 ## Warum nicht über die serielle Leitung
 
