@@ -2,6 +2,19 @@
 
 Alle wichtigen Änderungen an der Firmware. Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [SemVer](https://semver.org/lang/de/). Die Version oben muss mit `FW_VERSION` in `firmware/src/version.h` übereinstimmen, sonst bricht die CI ab.
 
+## [0.3.0] - 2026-11-25
+
+### Geändert
+
+- **Neues Tastenlayout, Protokoll 2:** 14 Tasten (4 Agents, 6 belegbar, Bestätigen, Abbrechen, Pausieren, Modell) statt 10. Tasten-Events tragen Namen statt Nummern, z. B. `{"evt":"key","key":"agent","n":2,"press":"short"}`
+- `slots` sind jetzt Einträge mit Farbe und Modus (`off`, `dim`, `on`, `pulse`, `blink`) statt fester Zustände, die Farbe bestimmt der Mac
+- In `critical` wird nur noch Abbrechen gemeldet (vorher ✗)
+
+### Hinzugefügt
+
+- `agents`: 4 LEDs für die Agent-Tasten, am Ende der LED-Kette (28 statt 24 LEDs)
+- Neuer LED-Modus `blink` für Fehler
+
 ## [0.2.0] - 2026-11-24
 
 ### Hinzugefügt

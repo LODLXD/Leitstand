@@ -5,8 +5,8 @@ Hier steht, wie der Leitstand mit **kritischen Freigaben** umgeht, also mit Akti
 ## Festgelegt
 
 - **Eine kritische Freigabe geht nur über den Sicherheitsschlüssel** (Stick am Dock), nie über Drehrad oder Tasten.
-- In der Ansicht `critical` haben Drehen, Kurz- und Langdruck am Rad **keine Wirkung**. Einzige Taste mit Wirkung ist **✗ (ID 8) zum Ablehnen**.
-- **Doppelt abgesichert:** Die Firmware sendet in `critical` nur Events für ✗ (Taste 8), keine für Drehrad, ENT, ✓ oder andere Tasten. Der Companion ignoriert sie zusätzlich. Fällt eine Seite durch einen Fehler aus, hält die andere.
+- In der Ansicht `critical` haben Drehen, Kurz- und Langdruck am Rad **keine Wirkung**. Einzige Taste mit Wirkung ist **Abbrechen (`cancel`) zum Ablehnen**.
+- **Doppelt abgesichert:** Die Firmware sendet in `critical` nur Events für Abbrechen, keine für Drehrad, ENT, Bestätigen oder andere Tasten. Der Companion ignoriert sie zusätzlich. Fällt eine Seite durch einen Fehler aus, hält die andere.
 - Beim Wechsel in `critical` piept die Firmware selbst einmal `long`, damit die Freigabe nicht unbemerkt wartet.
 - Die Firmware kann eine Freigabe weder auslösen noch bestätigen. Sie zeigt nur an (Ansicht `critical`, Dock-LEDs `touch` = lila pulsierend, Ton `long`).
 - Der Sicherheitsschlüssel ist **nicht** mit dem ESP verbunden. Er steckt im Dock, die Firmware steuert dort nur die beiden LEDs. **Ob der Stick steckt, weiß nur der Mac**, er schickt es über `dock`.
@@ -25,4 +25,4 @@ Wer per USB am ESP hängt, kann beliebige Events schicken, und die serielle Verb
 - Welcher Schlüssel (z. B. FIDO2) und wie der Mac die Berührung prüft
 - Wie lange ein SSH-Freigabe-Fenster offen bleibt und wofür es sie gibt
 - Welche Aktionen als kritisch gelten und wer diese Liste pflegt
-- Was nach Ablehnen mit ✗ beim Agent passiert
+- Was nach Ablehnen mit Abbrechen beim Agent passiert

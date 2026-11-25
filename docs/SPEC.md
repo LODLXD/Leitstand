@@ -12,9 +12,9 @@ Ein Bedienpult für den Schreibtisch, das am Mac hängt. Es zeigt, woran gerade 
 |---|---|
 | Display 4,3" quer | aktuelles Projekt mit Zeit, Projektliste, Übersicht, Agent-Verlauf, Modellwahl, kritische Freigabe |
 | Drehrad mit Drucktaster und LED-Ring | blättern, wählen, Übersicht. Der Ring zeigt Projektfarbe und Zustand |
-| 6 Slot-Tasten mit LED | ein Slot pro Agent. Farbe = Zustand (arbeitet, wartet, fertig, Fehler, frei) |
-| ✓ ✗ ✎ | bestätigen, ablehnen, korrigieren |
-| MODE | Modell wählen |
+| 4 Agent-Tasten mit LED | eine pro Agent, in seiner festen Farbe. Helligkeit und Bewegung = Zustand (arbeitet, braucht mich, nichts zu tun, Fehler) |
+| 6 belegbare Tasten mit LED | immer für das aktive Projekt belegt, in der Projektfarbe |
+| 4 Tasten unten | Bestätigen, Abbrechen, Pausieren, Modell auswählen |
 | Dock mit 2 LEDs | Platz für den Sicherheitsschlüssel, nötig für kritische Freigaben |
 | Piepser | Klick, Agent wartet, kritische Freigabe |
 
@@ -39,5 +39,5 @@ flowchart LR
 ## Offen
 
 - Woher der Companion Projekte, Zeiten und Agent-Zustände bekommt
-- Was ✓ und ✎ außerhalb von `critical` konkret auslösen
+- Was die belegbaren Tasten je Projekt auslösen
 - Gehäuse, Dock-Mechanik, Verdrahtungsplan

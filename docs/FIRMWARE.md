@@ -42,8 +42,8 @@ Warum: Die Firmware soll man selten flashen müssen. Alles, was sich oft ändert
 | Display | **DWIN DMT48270C043_04WN** aus dem Ender 3 V2, 4,3", 480 × 272, eigener Prozessor (T5UIC1), Ansteuerung per UART |
 | Drehrad | Encoder mit Drucktaster auf der Display-Platine (A, B, ENT), elektrisch direkt am ESP |
 | Piepser | auf der Display-Platine, direkt am ESP |
-| Tasten | 10 Titan-Switches (Roccat Vulcan), gegen GND |
-| LEDs | 24 × WS2812B in einer Kette, über Pegelwandler 74AHCT125 |
+| Tasten | 14 Titan-Switches (Roccat Vulcan), gegen GND: 4 Agents, 6 belegbar, 4 unten (seit 0.3.0, vorher 10) |
+| LEDs | 28 × WS2812B in einer Kette, über Pegelwandler 74AHCT125 (seit 0.3.0, vorher 24) |
 | Verbindung zum Mac | **natives USB** des ESP32-S3 (USB-CDC), Buchse "USB", nicht "COM" |
 
 ---
@@ -61,12 +61,15 @@ Warum: Die Firmware soll man selten flashen müssen. Alles, was sich oft ändert
 | DWIN: ESP sendet (TX) → Display RX | 8 | UART1 |
 | DWIN: ESP empfängt (RX) ← Display TX | 9 | UART1 |
 | Slot 1 bis 6 | 13, 14, 15, 16, 17, 18 | `INPUT_PULLUP`, aktiv LOW |
-| ✓ Bestätigen | 21 | `INPUT_PULLUP` |
-| ✗ Ablehnen | 39 | `INPUT_PULLUP` |
-| ✎ Korrektur | 40 | `INPUT_PULLUP` |
-| MODE | 41 | `INPUT_PULLUP` |
+| Bestätigen | 21 | `INPUT_PULLUP` |
+| Abbrechen | 39 | `INPUT_PULLUP` (vorher ✗ Ablehnen) |
+| Pausieren | 40 | `INPUT_PULLUP` (vorher ✎ Korrektur) |
+| Modell | 41 | `INPUT_PULLUP` (vorher MODE) |
+| Agent 1 bis 4 | 10, 11, 12, 42 | `INPUT_PULLUP`, aktiv LOW |
 | LED-Daten | 47 | über 74AHCT125 und 330 Ω zur ersten LED |
-| Reserve | 1, 2, 10, 11, 12, 42 | |
+| Reserve | 1, 2 | |
+
+Die ersten 10 Tasten behalten ihre Pins aus dem alten Layout, die Agent-Tasten kommen aus der Reserve. Die Zuordnung steht nur in `config::KEYS` (`firmware/src/config.h`).
 
 Display-Stecker: VCC an **5 V**, GND an GND. Die UART-Pegel des Displays sind 3,3 V, also direkt verbinden, ohne Pegelwandler. TX und RX über Kreuz: Display-TX an ESP-RX (GPIO 9), Display-RX an ESP-TX (GPIO 8).
 
@@ -189,12 +192,13 @@ Vollständig in `docs/PROTOCOL.md`. Hier das Wichtigste und die Erweiterungen f�
 
 **Gerät → Mac:**
 ```json
-{"evt":"hello","fw":"0.1.0","proto":1,"display":"dwin480x272"}
-{"evt":"key","id":3,"press":"short"}
+{"evt":"hello","fw":"0.3.0","proto":2,"display":"dwin480x272"}
+{"evt":"key","key":"agent","n":2,"press":"short"}
+{"evt":"key","key":"cancel","press":"short"}
 {"evt":"knob","delta":1}
 {"evt":"knob","press":"long"}
 ```
-Tasten-IDs: 1 bis 6 = Slots, 7 = ✓, 8 = ✗, 9 = ✎, 10 = MODE.
+Tasten: `agent` 1 bis 4, `slot` 1 bis 6, `confirm`, `cancel`, `pause`, `model` (Tabelle in `docs/PROTOCOL.md`).
 
 **Mac → Gerät:**
 ```json
@@ -207,7 +211,8 @@ Tasten-IDs: 1 bis 6 = Slots, 7 = ✓, 8 = ✗, 9 = ✎, 10 = MODE.
  ],
  "footer":"Agent 1 wartet auf dich",
  "ring":{"color":"#22c55e","mode":"solid"},
- "slots":["waiting","working","open","open","idle","idle"],
+ "agents":[{"color":"#3b82f6","mode":"pulse"},{"color":"#a855f7","mode":"on"}],
+ "slots":[{"color":"#22c55e","mode":"on"},{"color":"#22c55e","mode":"dim"}],
  "fkeys":"on",
  "dock":"present",
  "window":{"label":"SSH Pi","remaining":"12 min"}}
@@ -257,7 +262,7 @@ Header = Agent-Name. Zeilen = letzte Aktionen, `right` = Uhrzeit. Footer = Laufz
 
 ### 7.4 `mode`
 
-Header "Modell wählen". Zeilen = Modelle, aktuell gewähltes als `active`. Footer "Rad: wählen · Drücken: übernehmen · MODE: abbrechen".
+Header "Modell wählen". Zeilen = Modelle, aktuell gewähltes als `active`. Footer "Rad: wählen · Drücken: übernehmen · Modell: abbrechen".
 
 ### 7.5 `critical`
 
@@ -265,10 +270,10 @@ Header "Modell wählen". Zeilen = Modelle, aktuell gewähltes als `active`. Foot
 - Header: "Kritische Freigabe" in Lila
 - Zeile 1: Projekt und Agent (10×20)
 - Zeile 2 und 3: die Aktion in **großer Schrift** (16×32), z.B. `git push` / `origin main`
-- Footer: "Stick beruehren · Ablehnen mit X"
+- Footer: "Stick beruehren · Abbrechen zum Ablehnen"
 - Dock-LEDs pulsieren lila (das schickt der Mac über `dock:"touch"`)
 - **Beim Wechsel in `critical` piept die Firmware selbst einmal `long`**, ohne `beep`-Kommando. Nur beim Wechsel, nicht bei jedem weiteren `state` mit `critical`.
-- **Schutz in der Firmware:** Solange `critical` angezeigt wird, sendet die Firmware **keine** Events für Drehrad, ENT und ✓ (Taste 7) und auch keine für die übrigen Tasten. **Nur ✗ (Taste 8) wird gesendet**, damit man ablehnen kann. Das sichert zusätzlich zum Companion ab, der diese Events ebenfalls ignoriert.
+- **Schutz in der Firmware:** Solange `critical` angezeigt wird, sendet die Firmware **keine** Events für Drehrad, ENT und Bestätigen und auch keine für die übrigen Tasten. **Nur Abbrechen (`cancel`) wird gesendet**, damit man ablehnen kann. Das sichert zusätzlich zum Companion ab, der diese Events ebenfalls ignoriert.
 
 ### 7.6 Lokale Ansichten der Firmware
 
@@ -290,7 +295,7 @@ Die Firmware meldet nur `knob`-Events. **Was sie bewirken, entscheidet der Mac.*
 | **mode** | Modell wählen | übernehmen, Piepser `click` | abbrechen |
 | **critical** | **nicht gesendet** | **nicht gesendet** | **nicht gesendet** |
 
-**Kritische Freigaben gehen ausschließlich über den Sicherheitsschlüssel**, nie über Rad oder Tasten (außer ✗ zum Ablehnen). In `critical` sendet die Firmware darum nur Taste 8 (✗), siehe 7.5. Siehe `docs/SECURITY.md`.
+**Kritische Freigaben gehen ausschließlich über den Sicherheitsschlüssel**, nie über Rad oder Tasten (außer Abbrechen zum Ablehnen). In `critical` sendet die Firmware darum nur `cancel`, siehe 7.5. Siehe `docs/SECURITY.md`.
 
 ---
 
@@ -299,11 +304,13 @@ Die Firmware meldet nur `knob`-Events. **Was sie bewirken, entscheidet der Mac.*
 | Index | LEDs | Gesteuert über |
 |---|---|---|
 | 0 bis 11 | Ring ums Drehrad | `ring.color`, `ring.mode` (`solid`, `pulse`, `flash`, `off`) |
-| 12 bis 17 | Slots 1 bis 6 | `slots[]` |
-| 18 bis 21 | ✓ ✗ ✎ MODE | `fkeys`: `on` = feste Farben Grün/Rot/Gelb/Blau gedimmt, `off` |
+| 12 bis 17 | Slots 1 bis 6 | `slots[]`: Farbe und Modus vom Mac |
+| 18 bis 21 | Bestätigen, Abbrechen, Pausieren, Modell | `fkeys`: `on` = feste Farben Grün/Rot/Gelb/Blau gedimmt, `off` |
 | 22 bis 23 | Dock | `dock`: `empty` aus, `present` Weiß gedimmt, `touch` Lila pulsierend, `window` Türkis `#14B8A6` dauerhaft (SSH-Freigabe-Fenster offen) |
 
-Slot-Farben: `working` Blau `#3B82F6`, `waiting` Orange `#F59E0B`, `done`/`open` Grün `#22C55E`, `error` Rot `#EF4444`, `idle` aus.
+| 24 bis 27 | Agents 1 bis 4 | `agents[]`: Farbe und Modus vom Mac |
+
+Die Agent-LEDs hängen am Ende der Kette, so behalten die ersten 24 ihre Plätze. Modi für `agents` und `slots`: `off`, `dim` (40 %), `on`, `pulse`, `blink` (0,5 s an/aus). Jeder Agent hat eine feste Farbe, sein Zustand steckt im Modus (Vorgabe in `docs/PROTOCOL.md`).
 
 `pulse` = Sinus, Periode 1,5 s. `flash` = einmal kurz aufleuchten (300 ms), dann zurück.
 
@@ -330,11 +337,11 @@ Immer ein Meilenstein nach dem anderen. Jeder endet mit einem Commit (Convention
 - Abnahme: Beim Start erscheint der `boot`-Bildschirm. Über USB-Serial kommt `hello`.
 
 **M2: Eingaben**
-- 10 Tasten, Encoder, ENT mit Entprellung und kurz/lang
+- 14 Tasten, Encoder, ENT mit Entprellung und kurz/lang
 - Abnahme: Jede Taste und jede Rastung erzeugt genau ein Event im Serial-Monitor. Drehrichtung stimmt (im Uhrzeigersinn = +1).
 
 **M3: LEDs und Piepser**
-- Kette mit 24 LEDs, Helligkeitsgrenze, `pulse`/`flash`, drei Tonmuster
+- Kette mit 28 LEDs, Helligkeitsgrenze, `pulse`/`flash`, drei Tonmuster
 - Abnahme: Testmuster läuft durch alle LEDs. Strom bei Weiß unter 0,4 A.
 
 **M4: Protokoll und Ansichten**
