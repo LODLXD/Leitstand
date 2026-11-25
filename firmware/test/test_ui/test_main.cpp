@@ -18,8 +18,8 @@ State stateFrom(const char* json) {
   return state;
 }
 
-const char* kMain =
-    "{\"cmd\":\"state\",\"view\":\"main\",\"header\":{\"title\":\"Kliqtape\",\"color\":\"#22c55e\",\"time\":\"1:42h\"},"
+const char* kList =
+    "{\"cmd\":\"state\",\"view\":\"insights\",\"header\":{\"title\":\"Kliqtape\",\"color\":\"#22c55e\",\"time\":\"1:42h\"},"
     "\"lines\":[{\"text\":\"Wochenbericht\",\"right\":\"0:55h\",\"style\":\"alert\",\"note\":\"Agent 1 wartet\"},"
     "{\"text\":\"Gartenplaner\",\"right\":\"0:20h\",\"style\":\"normal\"}],\"footer\":\"Agent 1 wartet auf dich\"}";
 
@@ -31,10 +31,10 @@ ui::Screen screenFor(const State& state) {
 
 }  // namespace
 
-void test_main_view_positions_follow_the_spec() {
+void test_list_view_positions_follow_the_spec() {
   RecordingCanvas canvas;
   ui::Renderer renderer;
-  renderer.render(screenFor(stateFrom(kMain)), canvas);
+  renderer.render(screenFor(stateFrom(kList)), canvas);
   TEST_ASSERT_EQUAL_STRING("clear 0882", canvas.ops.front().c_str());
   TEST_ASSERT_EQUAL_STRING("update", canvas.ops.back().c_str());
   TEST_ASSERT_EQUAL_size_t(1, canvas.count("update"));
@@ -55,7 +55,7 @@ void test_main_view_positions_follow_the_spec() {
 void test_unchanged_screen_draws_nothing() {
   RecordingCanvas canvas;
   ui::Renderer renderer;
-  const ui::Screen screen = screenFor(stateFrom(kMain));
+  const ui::Screen screen = screenFor(stateFrom(kList));
   renderer.render(screen, canvas);
   canvas.reset();
   TEST_ASSERT_FALSE(renderer.render(screen, canvas));
@@ -65,7 +65,7 @@ void test_unchanged_screen_draws_nothing() {
 void test_timer_update_is_one_text_command() {
   RecordingCanvas canvas;
   ui::Renderer renderer;
-  State state = stateFrom(kMain);
+  State state = stateFrom(kList);
   renderer.render(screenFor(state), canvas);
   canvas.reset();
   strcpy(state.time, "1:43h");
@@ -78,7 +78,7 @@ void test_timer_update_is_one_text_command() {
 void test_two_changes_in_one_line_redraw_the_line() {
   RecordingCanvas canvas;
   ui::Renderer renderer;
-  State state = stateFrom(kMain);
+  State state = stateFrom(kList);
   renderer.render(screenFor(state), canvas);
   canvas.reset();
   strcpy(state.lines[0].text, "Ein viel laengerer Projektname");
@@ -92,7 +92,7 @@ void test_two_changes_in_one_line_redraw_the_line() {
 void test_shorter_right_text_is_padded_on_the_left() {
   RecordingCanvas canvas;
   ui::Renderer renderer;
-  State state = stateFrom(kMain);
+  State state = stateFrom(kList);
   renderer.render(screenFor(state), canvas);
   canvas.reset();
   strcpy(state.lines[0].right, "5m");
@@ -107,7 +107,7 @@ void test_window_in_footer_and_cleared_when_missing() {
   RecordingCanvas canvas;
   ui::Renderer renderer;
   State state = stateFrom(
-      "{\"cmd\":\"state\",\"footer\":\"Bereit\",\"window\":{\"label\":\"SSH Pi\",\"remaining\":\"12 min\"}}");
+      "{\"cmd\":\"state\",\"view\":\"insights\",\"footer\":\"Bereit\",\"window\":{\"label\":\"SSH Pi\",\"remaining\":\"12 min\"}}");
   renderer.render(screenFor(state), canvas);
   // Teal, right-aligned: x = 460 - 13 * 8 = 356
   TEST_ASSERT_TRUE(canvas.contains("text 356,248 f1 15D4/0882 [SSH Pi 12 min]"));
@@ -124,7 +124,7 @@ void test_window_countdown_only_redraws_the_footer() {
   RecordingCanvas canvas;
   ui::Renderer renderer;
   State state = stateFrom(
-      "{\"cmd\":\"state\",\"footer\":\"Bereit\",\"window\":{\"label\":\"SSH Pi\",\"remaining\":\"12 min\"}}");
+      "{\"cmd\":\"state\",\"view\":\"insights\",\"footer\":\"Bereit\",\"window\":{\"label\":\"SSH Pi\",\"remaining\":\"12 min\"}}");
   renderer.render(screenFor(state), canvas);
   canvas.reset();
   strcpy(state.windowRemaining, "11 min");
@@ -133,25 +133,108 @@ void test_window_countdown_only_redraws_the_footer() {
   TEST_ASSERT_EQUAL_size_t(2, canvas.ops.size());
 }
 
-void test_preview_highlights_the_active_line() {
+const char* kSplit =
+    "{\"cmd\":\"state\",\"view\":\"main\",\"header\":{\"title\":\"Kliqtape\",\"color\":\"#22c55e\",\"time\":\"1:42:07\"},"
+    "\"side\":[{\"text\":\"heute\",\"right\":\"4:15h\"},{\"text\":\"Woche\",\"right\":\"18:40h\"},"
+    "{\"text\":\"Modell\",\"right\":\"Opus 5.5\"}],"
+    "\"lines\":[{\"text\":\"Tests schreiben\",\"right\":\"1\",\"note\":\"arbeitet\",\"color\":\"#3b82f6\"},"
+    "{\"text\":\"Frage zur API\",\"right\":\"2\",\"note\":\"braucht dich\",\"color\":\"#a855f7\",\"style\":\"alert\"}],"
+    "\"notice\":{\"text\":\"Gartenplaner braucht etwas\",\"color\":\"#f97316\"},"
+    "\"window\":{\"label\":\"SSH\",\"remaining\":\"12 min\"}}";
+
+void test_split_view_positions() {
   RecordingCanvas canvas;
   ui::Renderer renderer;
-  renderer.render(screenFor(stateFrom("{\"cmd\":\"state\",\"view\":\"preview\",\"header\":{\"color\":\"#3b82f6\"},"
-                                      "\"lines\":[{\"text\":\"A\"},{\"text\":\"B\",\"style\":\"active\"}]}")),
-                  canvas);
-  const uint16_t highlight = color::rgb565(0x1B2229u);
+  renderer.render(screenFor(stateFrom(kSplit)), canvas);
+  // Left column on the lifted panel, accent bar in the project colour
+  TEST_ASSERT_TRUE(canvas.contains("rect 0,0-151,91 10C4"));
+  TEST_ASSERT_TRUE(canvas.contains("rect 0,0-5,91 262B"));
+  TEST_ASSERT_TRUE(canvas.contains("text 18,14 f2 FFFF/10C4 [Kliqtape]"));
+  TEST_ASSERT_TRUE(canvas.contains("text 18,50 f5 FFFF/10C4 [1:42:07]"));
+  // Value right-aligned at x = 146: 146 - 5 * 8 = 106
+  TEST_ASSERT_TRUE(canvas.contains("text 106,98 f1 C639/10C4 [4:15h]"));
+  TEST_ASSERT_TRUE(canvas.contains("text 18,194 f1 C639/10C4 [Opus 5.5]"));
+  // Column separator, 2 px
+  TEST_ASSERT_TRUE(canvas.contains("rect 152,0-153,235 3A09"));
+  // Agent 1: colour bar, note in the agent colour
+  TEST_ASSERT_TRUE(canvas.contains("rect 154,0-159,56 3C1E"));
+  TEST_ASSERT_TRUE(canvas.contains("text 172,9 f1 C639/0882 [Tests schreiben]"));
+  TEST_ASSERT_TRUE(canvas.contains("text 172,31 f1 3C1E/0882 [arbeitet]"));
+  // Agent 2 needs something: row filled with its colour, white text
+  const uint16_t purple = color::rgb565(0xA855F7u);
   char expected[64];
-  snprintf(expected, sizeof(expected), "text 20,124 f2 FFFF/%04X [B]", highlight);
+  snprintf(expected, sizeof(expected), "rect 154,59-479,115 %04X", purple);
   TEST_ASSERT_TRUE(canvas.contains(expected));
-  snprintf(expected, sizeof(expected), "rect 0,117-479,239 %04X", highlight);
+  snprintf(expected, sizeof(expected), "text 172,90 f1 FFFF/%04X [braucht dich]", purple);
   TEST_ASSERT_TRUE(canvas.contains(expected));
-  TEST_ASSERT_TRUE(canvas.contains("rect 0,117-7,239 3C1E"));  // accent bar in project colour
-  TEST_ASSERT_TRUE(canvas.contains("text 20,70 f2 C639/0882 [A]"));
+  // Footer: notice with colour square, window on the right (464 - 10 * 8 = 384)
+  snprintf(expected, sizeof(expected), "rect 18,250-27,259 %04X", color::rgb565(0xF97316u));
+  TEST_ASSERT_TRUE(canvas.contains(expected));
+  TEST_ASSERT_TRUE(canvas.contains("text 36,247 f1 C639/0882 [Gartenplaner braucht etwas]"));
+  TEST_ASSERT_TRUE(canvas.contains("text 384,247 f1 15D4/0882 [SSH 12 min]"));
+}
+
+void test_split_timer_update_is_one_text_command() {
+  RecordingCanvas canvas;
+  ui::Renderer renderer;
+  State state = stateFrom(kSplit);
+  renderer.render(screenFor(state), canvas);
+  canvas.reset();
+  strcpy(state.time, "1:42:08");
+  renderer.render(screenFor(state), canvas);
+  TEST_ASSERT_EQUAL_size_t(2, canvas.ops.size());
+  TEST_ASSERT_EQUAL_STRING("text 18,50 f5 FFFF/10C4 [1:42:08]", canvas.ops[0].c_str());
+}
+
+void test_split_texts_stay_in_their_column() {
+  ui::Screen screen = screenFor(stateFrom(
+      "{\"cmd\":\"state\",\"view\":\"main\",\"header\":{\"title\":\"Ein sehr langer Projektname\",\"time\":\"123:45:67\"},"
+      "\"side\":[{\"text\":\"ein langes Etikett\",\"right\":\"123:45h\"}],"
+      "\"lines\":[{\"text\":\"Eine sehr lange Aufgabe fuer den Agent\",\"right\":\"1\"}]}"));
+  for (size_t r = 0; r < 3; ++r) {
+    for (const ui::TextSlot& slot : screen.regions[r].texts) {
+      if (!slot.used) continue;
+      const int w = gfx::width(slot.font);
+      const int start = slot.align == ui::Align::Left ? slot.x : slot.x - slot.maxChars * w;
+      const int end = slot.align == ui::Align::Left ? slot.x + slot.maxChars * w : slot.x;
+      TEST_ASSERT_GREATER_OR_EQUAL(0, start);
+      TEST_ASSERT_LESS_OR_EQUAL(152, end);  // even a padded redraw stays left of the separator
+    }
+  }
+  const ui::TextSlot& task = screen.regions[3].texts[0];
+  const ui::TextSlot& number = screen.regions[3].texts[1];
+  TEST_ASSERT_LESS_THAN(number.x - 8, task.x + static_cast<int>(strlen(task.text)) * 8);
+}
+
+void test_split_long_title_wraps_at_a_space() {
+  ui::Screen screen = screenFor(stateFrom(
+      "{\"cmd\":\"state\",\"view\":\"main\",\"header\":{\"title\":\"Kliqtape Branding\",\"time\":\"0:42:10\"}}"));
+  const ui::Region& top = screen.regions[0];
+  TEST_ASSERT_EQUAL_STRING("Kliqtape", top.texts[0].text);
+  TEST_ASSERT_EQUAL_STRING("Branding", top.texts[2].text);
+  TEST_ASSERT_EQUAL(8, top.texts[0].y);
+  TEST_ASSERT_EQUAL(56, top.texts[1].y);  // time moved down
+  TEST_ASSERT_LESS_OR_EQUAL(91, top.texts[1].y + 32 - 1);
+  screen = screenFor(stateFrom("{\"cmd\":\"state\",\"view\":\"main\",\"header\":{\"title\":\"Libsignal\"}}"));
+  TEST_ASSERT_EQUAL_STRING("Libsignal", screen.regions[0].texts[0].text);
+  TEST_ASSERT_EQUAL_STRING("", screen.regions[0].texts[2].text);
+  TEST_ASSERT_EQUAL(14, screen.regions[0].texts[0].y);
+}
+
+void test_split_preview_selection_has_a_frame() {
+  ui::Screen screen = screenFor(stateFrom(
+      "{\"cmd\":\"state\",\"view\":\"preview\",\"lines\":[{\"text\":\"A\",\"color\":\"#22c55e\"},"
+      "{\"text\":\"B\",\"color\":\"#f97316\",\"style\":\"active\"}]}"));
+  const ui::Region& selected = screen.regions[4];
+  TEST_ASSERT_EQUAL_HEX16(color::rgb565(0x1B2229u), selected.area.color);
+  TEST_ASSERT_EQUAL(3, selected.rectCount);  // colour bar and two white lines
+  TEST_ASSERT_EQUAL_HEX16(0xFFFF, selected.rects[1].color);
+  TEST_ASSERT_FALSE(screen.regions[5].texts[0].used);  // missing rows stay empty
 }
 
 void test_four_lines_fit_above_the_footer() {
   ui::Screen screen = screenFor(stateFrom(
-      "{\"cmd\":\"state\",\"lines\":[{\"text\":\"1\",\"note\":\"n\"},{\"text\":\"2\",\"note\":\"n\"},"
+      "{\"cmd\":\"state\",\"view\":\"insights\",\"lines\":[{\"text\":\"1\",\"note\":\"n\"},{\"text\":\"2\",\"note\":\"n\"},"
       "{\"text\":\"3\",\"note\":\"n\"},{\"text\":\"4\",\"note\":\"n\"}]}"));
   for (size_t i = 1; i <= 4; ++i) {
     const ui::Region& region = screen.regions[i];
@@ -166,7 +249,7 @@ void test_four_lines_fit_above_the_footer() {
 void test_changing_line_count_redraws_everything() {
   RecordingCanvas canvas;
   ui::Renderer renderer;
-  State state = stateFrom(kMain);
+  State state = stateFrom(kList);
   renderer.render(screenFor(state), canvas);
   canvas.reset();
   state.lineCount = 1;
@@ -177,7 +260,7 @@ void test_changing_line_count_redraws_everything() {
 
 void test_long_title_never_runs_into_the_time() {
   ui::Screen screen = screenFor(stateFrom(
-      "{\"cmd\":\"state\",\"header\":{\"title\":\"Ein sehr langer Projektname\",\"time\":\"12:34h\"}}"));
+      "{\"cmd\":\"state\",\"view\":\"insights\",\"header\":{\"title\":\"Ein sehr langer Projektname\",\"time\":\"12:34h\"}}"));
   const ui::TextSlot& title = screen.regions[0].texts[0];
   const ui::TextSlot& time = screen.regions[0].texts[1];
   const int titleEnd = title.x + static_cast<int>(strlen(title.text)) * 16;
@@ -242,7 +325,7 @@ void test_boot_and_offline() {
 void test_invalidate_forces_full_redraw() {
   RecordingCanvas canvas;
   ui::Renderer renderer;
-  const ui::Screen screen = screenFor(stateFrom(kMain));
+  const ui::Screen screen = screenFor(stateFrom(kList));
   renderer.render(screen, canvas);
   renderer.invalidate();
   canvas.reset();
@@ -252,14 +335,18 @@ void test_invalidate_forces_full_redraw() {
 
 int main() {
   UNITY_BEGIN();
-  RUN_TEST(test_main_view_positions_follow_the_spec);
+  RUN_TEST(test_list_view_positions_follow_the_spec);
   RUN_TEST(test_unchanged_screen_draws_nothing);
   RUN_TEST(test_timer_update_is_one_text_command);
   RUN_TEST(test_two_changes_in_one_line_redraw_the_line);
   RUN_TEST(test_shorter_right_text_is_padded_on_the_left);
   RUN_TEST(test_window_in_footer_and_cleared_when_missing);
   RUN_TEST(test_window_countdown_only_redraws_the_footer);
-  RUN_TEST(test_preview_highlights_the_active_line);
+  RUN_TEST(test_split_view_positions);
+  RUN_TEST(test_split_timer_update_is_one_text_command);
+  RUN_TEST(test_split_texts_stay_in_their_column);
+  RUN_TEST(test_split_long_title_wraps_at_a_space);
+  RUN_TEST(test_split_preview_selection_has_a_frame);
   RUN_TEST(test_four_lines_fit_above_the_footer);
   RUN_TEST(test_changing_line_count_redraws_everything);
   RUN_TEST(test_long_title_never_runs_into_the_time);

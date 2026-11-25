@@ -106,6 +106,22 @@ void parseState(JsonObjectConst obj, State& out) {
 
   copyText(obj["footer"], out.footer);
 
+  JsonArrayConst side = obj["side"];
+  for (JsonObjectConst entry : side) {
+    if (out.sideCount >= kMaxSide) break;
+    SideEntry& e = out.side[out.sideCount++];
+    copyText(entry["text"], e.text);
+    copyText(entry["right"], e.right);
+  }
+
+  JsonObjectConst notice = obj["notice"];
+  if (!notice.isNull() && notice["text"].is<const char*>()) {
+    out.hasNotice = true;
+    copyText(notice["text"], out.noticeText);
+    out.noticeColor = 0xF59E0B;  // orange unless the Mac sends the project colour
+    copyColor(notice["color"], out.noticeColor);
+  }
+
   JsonObjectConst window = obj["window"];
   if (!window.isNull()) {
     out.hasWindow = true;

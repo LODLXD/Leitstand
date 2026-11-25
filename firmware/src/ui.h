@@ -18,8 +18,8 @@ namespace ui {
 
 constexpr size_t kMaxText = 64;
 constexpr size_t kMaxRects = 3;
-constexpr size_t kMaxTexts = 3;
-constexpr size_t kMaxRegions = 6;
+constexpr size_t kMaxTexts = 4;
+constexpr size_t kMaxRegions = 8;
 constexpr size_t kMaxStatics = 6;
 
 enum class Align : uint8_t { Left, Right };

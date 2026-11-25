@@ -70,10 +70,12 @@ Beschreibt vollständig, was das Gerät gerade zeigt.
 | `header.color` | Farbe `#rrggbb` |
 | `lines[]` | höchstens 4 Einträge, weitere werden ignoriert |
 | `lines[].text`, `.right`, `.note` | Text |
-| `lines[].style` | `active`, `alert`, `normal`, `muted` |
+| `lines[].style` | `active`, `alert`, `normal`, `muted`. In `main`/`preview`: `alert` füllt die Zeile mit ihrer Farbe, `active` ist die Auswahl |
 | `lines[].bar` | nur `overview`: 0 bis 100 |
-| `lines[].color` | nur `overview`: Balkenfarbe `#rrggbb` |
+| `lines[].color` | `overview`: Balkenfarbe. `main`/`preview`: Farbe der Zeile (Agent oder Projekt) |
 | `footer` | Text |
+| `side[]` | nur `main`/`preview`: bis zu 3 Einträge `{"text","right"}` für die linke Spalte, z. B. `heute 4:15h`, `Woche 18:40h`, `Modell Opus 5.5` |
+| `notice` | nur `main`: `{"text","color"}`, Meldung aus einem anderen Projekt im Footer, mit Quadrat in der Projektfarbe. Ersetzt `footer` |
 | `ring.color` | `#rrggbb` |
 | `ring.mode` | `solid`, `pulse`, `flash`, `off` |
 | `agents[]` | bis zu 4 Einträge `{"color","mode"}`, LEDs der Agent-Tasten |

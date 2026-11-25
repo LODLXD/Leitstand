@@ -18,6 +18,7 @@ enum class Dock : uint8_t { Empty, Present, Touch, Window };
 constexpr size_t kMaxLines = 4;
 constexpr size_t kSlotCount = 6;
 constexpr size_t kAgentCount = 4;
+constexpr size_t kMaxSide = 3;
 
 struct Line {
   char text[41];
@@ -27,6 +28,12 @@ struct Line {
   int8_t bar;  // 0..100, or -1 when the line has no bar
   bool hasColor;
   uint32_t color;
+};
+
+// Left column of the split view: label and value (docs/PROTOCOL.md)
+struct SideEntry {
+  char text[17];
+  char right[17];
 };
 
 struct Light {
@@ -42,6 +49,12 @@ struct State {
   uint8_t lineCount;
   Line lines[kMaxLines];
   char footer[61];
+  uint8_t sideCount;
+  SideEntry side[kMaxSide];
+  // Note from another project, shown in the footer with a colour square
+  bool hasNotice;
+  char noticeText[61];
+  uint32_t noticeColor;
   bool hasWindow;
   char windowLabel[25];
   char windowRemaining[13];

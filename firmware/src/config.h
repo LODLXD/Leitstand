@@ -15,6 +15,11 @@ namespace config {
 constexpr uint8_t PIN_ENC_A = 4;
 constexpr uint8_t PIN_ENC_B = 5;
 constexpr uint8_t PIN_ENC_BUTTON = 6;  // active LOW
+// Not checked on the device yet: the encoder on the Ender 3 V2 display board
+// rests every 4 steps; on our board A and B count the wrong way round
+// (checked on the device, 25.11.2026), hence ENC_REVERSE.
+constexpr uint8_t ENC_STEPS_PER_DETENT = 4;
+constexpr bool ENC_REVERSE = true;
 
 constexpr uint8_t PIN_BEEPER = 7;
 

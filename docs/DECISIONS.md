@@ -2,6 +2,15 @@
 
 Kurz und datiert. Neue Einträge oben. Wer eine Entscheidung ändert, schreibt einen neuen Eintrag und verweist auf den alten.
 
+## 2026-11-25: Geteilte Hauptansicht und Bedienung am Rad (0.4.0)
+
+- **Entwurf C** von vier Varianten gewählt: links Projekt, Uhr und Werte, rechts die 4 Agents des aktiven Projekts. Linke Spalte 152 px, Trennlinien 2 px und heller. Meldungen aus anderen Projekten unten mit Projektfarbe.
+- **Projekt = Rahmen, Agents arbeiten darin.** Mit dem Projekt wechseln die Agents rechts, die 4 Agent-Tasten und die 6 Projekttasten.
+- **Rad:** Drehen öffnet die Projektliste, das aktive Projekt läuft beim Blättern weiter. Kurz drücken stoppt oder startet den Timer, in der Liste wechselt es das Projekt. Lang drücken springt zum Projekt aus der Notiz. Übersichten gehören auf den Mac.
+- **Drehrichtung umgedreht** (`ENC_REVERSE`), am Gerät geprüft. Pro Rastung 4 Schritte, passt.
+- **Neue Felder `side` und `notice`** statt die alten Felder umzudeuten. Alte Firmware ignoriert sie, darum bleibt es Protokoll 2.
+- **Schrift JetBrains Mono** (OFL) als Datei fürs Display gewählt, siehe [DISPLAY-FONT.md](DISPLAY-FONT.md). Die Firmware ändert sich dafür nicht.
+
 ## 2026-11-25: Neues Tastenlayout (Protokoll 2, Firmware 0.3.0)
 
 Aus den Entscheidungen in [COMPANION.md](COMPANION.md) (25.11.2026).

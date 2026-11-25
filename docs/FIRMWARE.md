@@ -230,31 +230,33 @@ Alle Maße in Pixeln. Hintergrund überall `#0D1014`.
 
 ### 7.1 `main` und `preview`
 
+Geteilte Ansicht (seit 0.4.0, Entwurf C vom 25.11.2026): links das Projekt, rechts vier Zeilen.
+
 ```
-┌────────────────────────────────────────────────────────┐ y=0
-│▌ Kliqtape                                    1:42h      │ Header 0..60
-│▌                                                        │ Projektfarbe als Balken links (8 px)
-├────────────────────────────────────────────────────────┤ y=60
-│  Wochenbericht                               0:55h      │ Zeile 1  y=70   (10×20)
-│  Agent 1 wartet                                         │ Notiz    y=94   (8×16, gedimmt)
-│  Gartenplaner                                0:20h      │ Zeile 2  y=124
-│                                                         │
-│  …                                                      │ max. 4 Zeilen, Abstand 54 px
-├────────────────────────────────────────────────────────┤ y=240
-│ Agent 1 wartet auf dich              SSH Pi 12 min      │ Footer 240..272 (8×16)
+┌──────────────┬─────────────────────────────────────────┐ y=0
+│▌Kliqtape     ║▌ Logo-Varianten                       1 │ Zeile 1  0..56
+│▌Branding     ║▌ arbeitet  (in Agent-Farbe)             │
+│▌1:42:07      ╠═════════════════════════════════════════╡ 2 px Trennung
+│▌heute  4:15h ║██ Farbpalette pruefen                 2 █│ alert: ganz in Agent-Farbe
+│▌Woche 18:40h ║██ braucht dich                          █│
+│▌────────     ╠═════════════════════════════════════════╡
+│▌Modell       ║▌ Styleguide als PDF                   3 │
+│▌Opus 5.5     ║▌ fertig                                 │
+│▌             ╠═════════════════════════════════════════╡
+│▌             ║▌ frei                                 4 │
+╞══════════════╩═════════════════════════════════════════╡ y=236, 2 px
+│ ■ Hetzner Server braucht etwas             SSH 12 min  │ Footer 238..272 (8×16)
 └────────────────────────────────────────────────────────┘ y=272
 ```
 
-- **Header:** Titel in 16×32 bei (20, 14), Zeit rechtsbündig in 16×32. Linker Balken 8 px breit in `header.color`.
-- **Zeilen:** `text` in 10×20, `right` rechtsbündig. `note` darunter in 8×16.
-- **Stile:** `active` = Weiß + Balken links in Projektfarbe, `alert` = Orange `#F59E0B`, `normal` = Hellgrau `#C2C6CC`, `muted` = Grau `#6B7178`
-- **preview:** Die angewählte Zeile hat `style:"active"` und einen hellen Hintergrund `#1B2229`
-- Rechtsbündig: `x = 480 - 20 - len(text) * zeichenbreite`
-- **Footer rechts:** Ist `window` gesetzt, steht rechtsbündig `label` und `remaining` (z. B. "SSH Pi 12 min") in Türkis `#14B8A6`, 8×16. Fehlt `window`, wird der Bereich geleert. Gilt in allen Ansichten mit Footer.
+- **Links (152 px, Hintergrund `#161B21`):** Balken 6 px in `header.color`. `header.title` in 10×20, bricht bei mehr als 12 Zeichen an einem Leerzeichen in eine zweite Zeile um. `header.time` in 16×32 (laufende Uhr). Darunter `side[0]` und `side[1]` als Etikett links, Wert rechts (8×16), nach einer Linie `side[2]` als Etikett über dem Wert.
+- **Rechts, 4 Zeilen à 57 px, getrennt durch 2 px `#3A424C`:** Balken 6 px in `lines[].color`, `text` in 8×16, `right` rechtsbündig, `note` darunter in der Zeilenfarbe. `alert` füllt die ganze Zeile mit der Zeilenfarbe und schreibt weiß. `active` (Auswahl in `preview`) hellt den Hintergrund auf `#1B2229` auf, mit weißer Linie oben und unten. `muted` schreibt grau.
+- **Footer:** `notice` mit einem Quadrat in `notice.color` und dem Text, sonst `footer`. Rechts `window` in Türkis.
+- **`main`:** rechts die 4 Agents des aktiven Projekts. **`preview`:** rechts die Projektliste, links die Werte des angewählten Projekts. Das aktive Projekt läuft dabei weiter.
 
 ### 7.2 `overview`
 
-Header mit "Heute", "Woche" oder "Monat". Zeilen wie `main`, zusätzlich ein Balken pro Zeile, Länge proportional zu `bar` (0 bis 100) aus den Zeilendaten: `{"text":"Kliqtape","right":"4:10h","bar":80,"color":"#22c55e"}`.
+Header mit "Heute", "Woche" oder "Monat". Zeilen als Liste (Aufbau wie `insights`), zusätzlich ein Balken pro Zeile, Länge proportional zu `bar` (0 bis 100) aus den Zeilendaten: `{"text":"Kliqtape","right":"4:10h","bar":80,"color":"#22c55e"}`.
 
 ### 7.3 `insights`
 
@@ -288,12 +290,13 @@ Die Firmware meldet nur `knob`-Events. **Was sie bewirken, entscheidet der Mac.*
 
 | Situation | Drehen | Kurz drücken | Lang drücken |
 |---|---|---|---|
-| **main** | Vorschau auf nächstes/vorheriges Projekt | — | Übersicht |
-| **preview** | weiter blättern; nach 3 s ohne Bewegung zurück zu `main` | Projekt aktivieren, Piepser `click` | abbrechen |
-| **overview** | Heute ↔ Woche ↔ Monat | zurück | zurück |
+| **main** | Projektliste öffnen (`preview`) | Timer des aktiven Projekts stoppen oder starten | zum Projekt aus der Notiz unten wechseln |
+| **preview** | weiter blättern; nach 3 s ohne Bewegung zurück zu `main`. Das aktive Projekt läuft weiter | zum angewählten Projekt wechseln, Piepser `click` | abbrechen |
 | **insights** | durch Aktionen scrollen | zurück | zurück |
 | **mode** | Modell wählen | übernehmen, Piepser `click` | abbrechen |
 | **critical** | **nicht gesendet** | **nicht gesendet** | **nicht gesendet** |
+
+Übersichten und Auswertungen (Heute, Woche, Monat) gehören in die Desktop-Version am Mac, nicht aufs Rad. `overview` bleibt in der Firmware, falls der Mac sie zeigen will. Am Gerät geprüft am 25.11.2026: Drehrichtung musste umgedreht werden (`ENC_REVERSE`).
 
 **Kritische Freigaben gehen ausschließlich über den Sicherheitsschlüssel**, nie über Rad oder Tasten (außer Abbrechen zum Ablehnen). In `critical` sendet die Firmware darum nur `cancel`, siehe 7.5. Siehe `docs/SECURITY.md`.
 

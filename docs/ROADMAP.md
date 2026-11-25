@@ -8,7 +8,7 @@ Ein Meilenstein nach dem anderen. Jeder endet mit einem Commit und einem Häkche
 - [ ] **M1: Display lebt.** Handshake, quer, löschen, Text in drei Größen, Update. *Abnahme:* `boot`-Bildschirm erscheint, `hello` kommt über USB
   - Code fertig (0.2.0). Am Gerät geprüft (24.11.): Handshake, quer mit Ausrichtung `0`, alle Ansichten werden gezeichnet, `hello` kommt. **Offen:** Boot-Bildschirm beim Einstecken bestätigen, Flackern beim Timer prüfen
 - [ ] **M2: Eingaben.** 14 Tasten, Encoder, ENT mit Entprellung und kurz/lang. *Abnahme:* genau ein Event pro Taste und Rastung, im Uhrzeigersinn = +1
-  - Tastentabelle `config::KEYS`, Events mit Namen und Filter für `critical` (nur `cancel`) sind fertig und getestet (`Device::eventAllowed`), die Tasten müssen ihn nur benutzen
+  - Tasten, Drehrad und ENT werden gelesen, entprellt und gemeldet (0.4.0). Drehrad am Gerät geprüft (25.11.). **Offen:** die 14 Tasten sind noch nicht verdrahtet und getestet (`Device::eventAllowed`), die Tasten müssen ihn nur benutzen
 - [ ] **M3: LEDs und Piepser.** 28 LEDs, Helligkeitsgrenze, `pulse`/`flash`, drei Tonmuster. *Abnahme:* Testmuster läuft, Strom bei Weiß unter 0,4 A
   - Farben, Animationen und Tonmuster fertig und getestet (0.2.0). **Offen:** Testmuster, Strommessung, Piepser aktiv oder passiv
 - [ ] **M4: Protokoll und Ansichten.** `state` vollständig, alle Ansichten, nur Änderungen neu zeichnen, `offline` nach 5 s, `tools/sim.py`. *Abnahme:* alle Ansichten per `sim.py`, Timer pro Sekunde flackert nicht
