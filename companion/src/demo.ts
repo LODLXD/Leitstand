@@ -36,7 +36,7 @@ const buttons: Record<number, Button[]> = {
 };
 const folders: Record<number, string[]> = { 1: ["/Users/demo/Developer/kliqtape-brand"] };
 
-// Four weeks of plausible workdays, fixed so the screenshots stay the same
+// Five months of plausible workdays, fixed so the screenshots stay the same
 const entries: Entry[] = [];
 let nextId = 1;
 const plan: [number, number, number, number, number][] = [
@@ -46,14 +46,19 @@ const plan: [number, number, number, number, number][] = [
   [3, 15, 0, 16, 20],
   [4, 16, 30, 17, 15],
 ];
-for (let daysAgo = 27; daysAgo >= 1; daysAgo--) {
+for (let daysAgo = 150; daysAgo >= 1; daysAgo--) {
   const weekday = new Date(at(daysAgo, 12) * 1000).getDay();
   if (weekday === 0 || weekday === 6) continue;
   plan.forEach(([p, fh, fm, th, tm], i) => {
     if ((daysAgo + i) % 5 === 0) return; // not every project every day
+    if (p === 3 && daysAgo > 90) return; // the database project started later
     const shift = ((daysAgo * 7 + i * 3) % 4) * 10;
     entries.push({ id: nextId++, project_id: p, start: at(daysAgo, fh, fm + shift), end: at(daysAgo, th, tm + shift), running: false });
   });
+  // An archived project from earlier months, still in the statistics
+  if (daysAgo > 70 && weekday !== 5) {
+    entries.push({ id: nextId++, project_id: 5, start: at(daysAgo, 18, 0), end: at(daysAgo, 20, 15), running: false });
+  }
 }
 // Today: a finished block and the running one
 entries.push({ id: nextId++, project_id: 2, start: at(0, 8, 30), end: at(0, 10, 5), running: false });

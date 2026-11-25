@@ -118,6 +118,15 @@ function ProjectEditor({ id, data, run }: { id: number; data: Overview; run: Run
   const [slot, setSlot] = useState<number | null>(() => Number(new URLSearchParams(location.search).get("slot")) || null);
   const [confirmArchive, setConfirmArchive] = useState(false);
 
+  // All-time total, archived time included
+  const [allTime, setAllTime] = useState(0);
+  useEffect(() => {
+    api
+      .calendar(0, Math.floor(Date.now() / 1000) + 60)
+      .then((c) => setAllTime(c.entries.filter((e) => e.project_id === id).reduce((s, e) => s + (e.end - e.start), 0)))
+      .catch(() => {});
+  }, [id]);
+
   const load = useCallback(async () => {
     const d = await api.projectDetail(id);
     setDetail(d);
@@ -177,7 +186,7 @@ function ProjectEditor({ id, data, run }: { id: number; data: Overview; run: Run
           </div>
         </form>
         <p className="muted small stats">
-          heute {hours(row?.today ?? 0)} · Woche {hours(row?.week ?? 0)}
+          heute {hours(row?.today ?? 0)} · Woche {hours(row?.week ?? 0)} · insgesamt {hours(allTime)}
         </p>
       </section>
 

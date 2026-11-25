@@ -4,9 +4,9 @@
 
 ![Mac-App, Ansicht Heute: laufendes Projekt Kliqtape Branding mit 3:57:11, Zeitstrahl des Tages, Liste der Projekte mit Zeiten heute und in der Woche](screenshots/app-heute.png)
 
-| Kalender | Projekte | Einstellungen |
-|---|---|---|
-| ![Monatsansicht mit Stunden und Projektfarben pro Tag, darunter der Tag als Zeitstrahl von 0 bis 24 Uhr](screenshots/app-kalender.png) | ![Projekt bearbeiten: Name, Farbe, Ordner und die sechs Tasten](screenshots/app-projekte.png) | ![Helligkeit von Display und LEDs, Töne, Modell, Datenordner](screenshots/app-einstellungen.png) |
+| Kalender | Statistik | Projekte | Einstellungen |
+|---|---|---|---|
+| ![Monatsansicht mit Stunden und Projektfarben pro Tag, darunter der Tag als Zeitstrahl von 0 bis 24 Uhr](screenshots/app-kalender.png) | ![Anteile pro Projekt als Ring und Rangliste, Verlauf pro Tag](screenshots/app-statistik.png) | ![Projekt bearbeiten: Name, Farbe, Ordner und die sechs Tasten](screenshots/app-projekte.png) | ![Helligkeit von Display und LEDs, Töne, Modell, Datenordner](screenshots/app-einstellungen.png) |
 
 <sub>Screenshots mit erfundenen Demo-Daten (`companion/scripts/screenshots.sh`).</sub>
 
@@ -79,6 +79,7 @@ Leitstand.app (Tauri)
   - Schon da: Schläft der Mac, endet der Eintrag beim Einschlafen, und die App fragt nach dem Aufwachen (weiter, Pause mitzählen, gestoppt lassen). **Offen:** Leerlauf ohne Ruhezustand
 - [ ] **C4: Agents.** Claude-Code-Hooks, Agent-Tasten, Verlauf, `insights`
 - [ ] **C5: Auswertung und Export**
+  - Statistik fertig (26.11.): Woche, Monat, Jahr, gesamt, eigener Zeitraum; Ring, Rangliste, Verlauf; Gesamtzeit pro Projekt. **Offen:** Export als CSV
 - [ ] **C6: OpenProject.** Projekte übernehmen, Zeiten als Zeitbuchung zurückschreiben ([API v3, Time entries](https://www.openproject.org/docs/api/endpoints/time_entries))
 - [ ] **C7: Kritische Freigaben.** Sicherheitsschlüssel, `critical`, SSH-Fenster
 
