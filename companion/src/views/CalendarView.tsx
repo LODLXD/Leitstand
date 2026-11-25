@@ -141,9 +141,9 @@ function DayDetail(props: {
   const e = dayStart(addDays(day, 1));
   const entries = (cal?.entries ?? []).filter((x) => overlap(x, s, e) > 0);
 
-  // Show 7 to 20 o'clock, widened to whatever the day really has
-  const firstHour = Math.min(7, ...entries.map((x) => new Date(Math.max(x.start, s) * 1000).getHours()));
-  const lastHour = Math.max(20, ...entries.map((x) => Math.ceil((Math.min(x.end, e) - s) / 3600)));
+  // Always the whole day, so the same time sits at the same place every day
+  const firstHour = 0;
+  const lastHour = 24;
   const span = (lastHour - firstHour) * 3600;
   const left = (t: number) => ((Math.max(t, s) - s - firstHour * 3600) / span) * 100;
 
@@ -177,7 +177,8 @@ function DayDetail(props: {
           })}
         </div>
         <div className="timeline-scale">
-          {Array.from({ length: lastHour - firstHour + 1 }, (_, i) => firstHour + i).map((h) => (
+          {/* Every second hour, 25 labels would crowd the scale */}
+          {Array.from({ length: (lastHour - firstHour) / 2 + 1 }, (_, i) => firstHour + i * 2).map((h) => (
             <span key={h} style={{ left: `${((h - firstHour) * 3600 / span) * 100}%` }}>
               {h}
             </span>
