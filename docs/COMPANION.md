@@ -116,7 +116,7 @@ Das Gerät und der Companion wählen nur aus. Ob die Wahl im laufenden Claude Co
 | Weg | Wirkt auf | Bewertung |
 |---|---|---|
 | `model` in den Claude-Code-Einstellungen setzen | neue Sitzungen | sauber, aber nicht für die laufende Sitzung |
-| `/model …` per Hammerspoon ins Eingabefeld tippen | laufende Sitzung im Vordergrund | funktioniert, ist aber empfindlich (Fokus, Fenster, Tippen während der Eingabe) |
+| `/model …` per App ins Eingabefeld tippen | laufende Sitzung im Vordergrund | funktioniert, ist aber empfindlich (Fokus, Fenster, Tippen während der Eingabe) |
 | nur anzeigen und erinnern | nichts | Notlösung |
 
 Vorschlag: Einstellungen für neue Sitzungen als Standard, Tippen in die laufende Sitzung als Zusatz nach Bestätigung am Gerät. Vor C3 am echten VS Code prüfen.

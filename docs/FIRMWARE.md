@@ -28,7 +28,7 @@ Diese Punkte waren offen und sind hier vorläufig festgelegt. Wenn Aaron etwas a
 - setzt die LEDs nach dem `state`,
 - piept auf Kommando.
 
-**Keine Projektlogik, keine Zeiten, keine Menüs im ESP.** Welche Ansicht gezeigt wird und was ein Drehen bedeutet, entscheidet der Mac (Hammerspoon). Einzige Ausnahmen, die die Firmware selbst zeigt: Startbildschirm und "Nicht verbunden". Dazu kommt ein Schutz: In `critical` filtert sie Eingaben und piept beim Wechsel einmal (siehe 7.5).
+**Keine Projektlogik, keine Zeiten, keine Menüs im ESP.** Welche Ansicht gezeigt wird und was ein Drehen bedeutet, entscheidet der Mac (Mac-App, siehe COMPANION.md). Einzige Ausnahmen, die die Firmware selbst zeigt: Startbildschirm und "Nicht verbunden". Dazu kommt ein Schutz: In `critical` filtert sie Eingaben und piept beim Wechsel einmal (siehe 7.5).
 
 Warum: Die Firmware soll man selten flashen müssen. Alles, was sich oft ändert, liegt auf dem Mac.
 
@@ -358,7 +358,7 @@ Immer ein Meilenstein nach dem anderen. Jeder endet mit einem Commit (Convention
 
 ### Testwerkzeug
 
-Zusätzlich `tools/sim.py` (Python, `pyserial`) anlegen: verbindet sich mit `/dev/cu.usbmodem*`, zeigt eingehende Events, und schickt per Tastendruck Beispiel-States für jede Ansicht. Damit lässt sich die Firmware ohne Hammerspoon testen.
+Zusätzlich `tools/sim.py` (Python, `pyserial`) anlegen: verbindet sich mit `/dev/cu.usbmodem*`, zeigt eingehende Events, und schickt per Tastendruck Beispiel-States für jede Ansicht. Damit lässt sich die Firmware ohne Mac-App testen.
 
 ---
 
