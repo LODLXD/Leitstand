@@ -13,7 +13,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use leitstand_core::buttons::{Button, Preset};
 use leitstand_core::controller::{ActionRequest, Calendar, Controller, DeviceSettings, Overview, ProjectDetail};
-use leitstand_core::store::Store;
+use leitstand_core::store::{Project, Store};
 use leitstand_core::time::clock;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
@@ -97,6 +97,26 @@ fn update_project(state: State<Shared>, id: i64, name: String, color: String) ->
 #[tauri::command]
 fn archive_project(state: State<Shared>, id: i64) -> Res<()> {
     state.lock().archive_project(id, now()).map_err(err)
+}
+
+#[tauri::command]
+fn archived_projects(state: State<Shared>) -> Res<Vec<Project>> {
+    state.lock().archived_projects().map_err(err)
+}
+
+#[tauri::command]
+fn restore_project(state: State<Shared>, id: i64) -> Res<()> {
+    state.lock().restore_project(id).map_err(err)
+}
+
+#[tauri::command]
+fn resume_after_sleep(state: State<Shared>, keep: bool) -> Res<()> {
+    state.lock().resume_after_sleep(keep, now()).map_err(err)
+}
+
+#[tauri::command]
+fn dismiss_sleep(state: State<Shared>) {
+    state.lock().dismiss_sleep();
 }
 
 #[tauri::command]
@@ -273,10 +293,16 @@ fn device_loop(shared: Shared, runner: Runner, app: AppHandle) {
 /// also without a device (the timer can run from the window alone).
 fn clock_loop(shared: Shared, runner: Runner, app: AppHandle) {
     let mut last_heartbeat = Instant::now();
+    let mut last_tick = now();
+    let mut woke;
     loop {
         runner.poll(&shared);
         let overview = {
-            let c = shared.lock();
+            let mut c = shared.lock();
+            // Before the heartbeat, or it would stretch the entry over the sleep
+            let t = now();
+            woke = c.check_sleep(last_tick, t).unwrap_or(false);
+            last_tick = t;
             if last_heartbeat.elapsed() >= HEARTBEAT_EVERY {
                 let _ = c.heartbeat(now());
                 last_heartbeat = Instant::now();
@@ -287,10 +313,15 @@ fn clock_loop(shared: Shared, runner: Runner, app: AppHandle) {
             let title = match o.projects.iter().find(|p| Some(p.project.id) == o.active) {
                 // Same number as the window and the device: today's total for the project
                 Some(p) if o.running => format!("{} {}", short(&p.project.name), clock(p.today)),
+                Some(p) if o.slept.is_some() => format!("{} pausiert", short(&p.project.name)),
                 Some(p) => format!("{} gestoppt", short(&p.project.name)),
                 None => String::new(),
             };
             let _ = tray.set_title(Some(title));
+        }
+        if woke {
+            // The window asks whether the sleep was work
+            show_window(&app);
         }
         thread::sleep(Duration::from_secs(1));
     }
@@ -382,6 +413,10 @@ fn main() {
             add_project,
             update_project,
             archive_project,
+            archived_projects,
+            restore_project,
+            resume_after_sleep,
+            dismiss_sleep,
             project_detail,
             add_folder,
             remove_folder,

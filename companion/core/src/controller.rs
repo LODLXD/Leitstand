@@ -18,6 +18,10 @@ const KEY_ACTIVE: &str = "active_project";
 const KEY_MODEL: &str = "model";
 const KEY_DEVICE: &str = "device";
 
+/// A wall-clock jump this big between two ticks means the Mac slept (the
+/// app ticks every second).
+pub const SLEEP_GAP: i64 = 60;
+
 /// What the window and the menu bar show.
 #[derive(Debug, Clone, Serialize)]
 pub struct Overview {
@@ -27,6 +31,20 @@ pub struct Overview {
     pub session: i64,
     pub model: String,
     pub device: Option<String>,
+    /// The timer stopped because the Mac slept; the window asks what to do.
+    pub slept: Option<SleepPause>,
+}
+
+/// The Mac slept while a timer ran. The entry ended when it fell asleep.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct SleepPause {
+    #[serde(skip)]
+    pub entry_id: i64,
+    pub project_id: i64,
+    /// fell asleep
+    pub from: i64,
+    /// woke up
+    pub to: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -87,6 +105,7 @@ pub struct Controller {
     lights: HashMap<(i64, u8), Light>,
     actions: Vec<ActionRequest>,
     device_lines: Vec<String>,
+    slept: Option<SleepPause>,
 }
 
 impl Controller {
@@ -120,6 +139,7 @@ impl Controller {
             lights: HashMap::new(),
             actions: Vec::new(),
             device_lines: Vec::new(),
+            slept: None,
         })
     }
 
@@ -176,6 +196,9 @@ impl Controller {
             self.engine.handle(&event, &snap, now_ms)
         };
         for effect in effects {
+            if matches!(effect, Effect::Start(_) | Effect::Stop | Effect::Switch(_)) {
+                self.slept = None;
+            }
             match effect {
                 Effect::Start(id) => self.store.start_entry(id, now)?,
                 Effect::Stop => self.store.stop_entry(now)?,
@@ -225,6 +248,36 @@ impl Controller {
         self.store.heartbeat(now)
     }
 
+    /// Call once per tick with the wall clock of the previous tick. A big
+    /// jump means the Mac slept: the running entry ends where the sleep
+    /// began, so a closed lid never counts as work.
+    pub fn check_sleep(&mut self, last_tick: i64, now: i64) -> Result<bool, Error> {
+        if now - last_tick < SLEEP_GAP {
+            return Ok(false);
+        }
+        let Some((entry_id, project_id)) = self.store.running_entry()? else { return Ok(false) };
+        self.store.stop_entry(last_tick)?;
+        self.slept = Some(SleepPause { entry_id, project_id, from: last_tick, to: now });
+        Ok(true)
+    }
+
+    /// After a sleep: `keep` counts the sleep as work after all (e.g. a
+    /// meeting with the lid closed), otherwise a new entry starts now.
+    pub fn resume_after_sleep(&mut self, keep: bool, now: i64) -> Result<(), Error> {
+        let Some(pause) = self.slept.take() else { return Ok(()) };
+        self.set_active(pause.project_id)?;
+        if keep {
+            self.store.reopen_entry(pause.entry_id, now)
+        } else {
+            self.store.start_entry(pause.project_id, now)
+        }
+    }
+
+    /// Leave the timer stopped and hide the question.
+    pub fn dismiss_sleep(&mut self) {
+        self.slept = None;
+    }
+
     pub fn state_line(&self, now: i64, now_ms: u64) -> Result<String, Error> {
         let projects = self.store.projects()?;
         let totals = self.totals(&projects, now)?;
@@ -238,7 +291,11 @@ impl Controller {
             now,
             slot_leds: &slot_leds,
         };
-        Ok(self.engine.state(&snap).to_string())
+        let mut st = self.engine.state(&snap);
+        if self.slept.is_some() && st["view"] == "main" {
+            st["footer"] = json!("Ruhezustand: gestoppt - Druecken: weiter");
+        }
+        Ok(st.to_string())
     }
 
     /// Lines for the device besides `state` (beeps, brightness, sound).
@@ -304,15 +361,18 @@ impl Controller {
             session: since.map(|s| now - s).unwrap_or(0),
             model: MODELS[self.model].to_string(),
             device: self.device.clone(),
+            slept: self.slept,
         })
     }
 
     pub fn start(&mut self, id: i64, now: i64) -> Result<(), Error> {
+        self.slept = None;
         self.set_active(id)?;
         self.store.start_entry(id, now)
     }
 
     pub fn stop(&mut self, now: i64) -> Result<(), Error> {
+        self.slept = None;
         self.store.stop_entry(now)
     }
 
@@ -325,7 +385,23 @@ impl Controller {
     }
 
     pub fn update_project(&mut self, id: i64, name: &str, color: &str) -> Result<(), Error> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(Error::Invalid("Der Name darf nicht leer sein.".into()));
+        }
         self.store.update_project(id, name, color)
+    }
+
+    pub fn archived_projects(&self) -> Result<Vec<Project>, Error> {
+        self.store.archived_projects()
+    }
+
+    pub fn restore_project(&mut self, id: i64) -> Result<(), Error> {
+        self.store.restore_project(id)?;
+        if self.active.is_none() {
+            self.set_active(id)?;
+        }
+        Ok(())
     }
 
     pub fn archive_project(&mut self, id: i64, now: i64) -> Result<(), Error> {
@@ -569,5 +645,58 @@ mod tests {
         c.set_model(0).unwrap();
         assert_eq!(c.overview(NOW).unwrap().model, "Haiku 5.5");
         assert!(c.set_model(9).is_err());
+    }
+
+    #[test]
+    fn sleep_stops_the_timer_where_the_mac_fell_asleep() {
+        let mut c = controller();
+        let id = c.overview(NOW).unwrap().projects[0].project.id;
+        c.start(id, NOW).unwrap();
+        assert!(!c.check_sleep(NOW + 600, NOW + 601).unwrap()); // normal tick
+        // Lid closed at +10 min, opened an hour later
+        assert!(c.check_sleep(NOW + 601, NOW + 4200).unwrap());
+        let o = c.overview(NOW + 4200).unwrap();
+        assert!(!o.running);
+        assert_eq!(o.projects[0].today, 601);
+        assert_eq!(o.slept.unwrap().from, NOW + 601);
+        assert_eq!(state(&c, NOW + 4200, 0)["footer"], "Ruhezustand: gestoppt - Druecken: weiter");
+
+        // Not work: a new entry starts, the hour stays out
+        c.resume_after_sleep(false, NOW + 4300).unwrap();
+        let o = c.overview(NOW + 4400).unwrap();
+        assert!(o.running && o.slept.is_none());
+        assert_eq!(o.projects[0].today, 601 + 100);
+    }
+
+    #[test]
+    fn sleep_can_count_after_all() {
+        let mut c = controller();
+        let id = c.overview(NOW).unwrap().projects[0].project.id;
+        c.start(id, NOW).unwrap();
+        c.check_sleep(NOW + 600, NOW + 4200).unwrap();
+        c.resume_after_sleep(true, NOW + 4300).unwrap();
+        let o = c.overview(NOW + 4300).unwrap();
+        assert!(o.running);
+        assert_eq!(o.projects[0].today, 4300);
+    }
+
+    #[test]
+    fn sleep_without_a_timer_changes_nothing() {
+        let mut c = controller();
+        assert!(!c.check_sleep(NOW, NOW + 4000).unwrap());
+        assert!(c.overview(NOW).unwrap().slept.is_none());
+    }
+
+    #[test]
+    fn rename_needs_a_name_and_archive_can_be_undone() {
+        let mut c = controller();
+        let id = c.overview(NOW).unwrap().projects[0].project.id;
+        assert!(c.update_project(id, "  ", "#22c55e").is_err());
+        c.update_project(id, " Neu ", "#22c55e").unwrap();
+        assert_eq!(c.overview(NOW).unwrap().projects[0].project.name, "Neu");
+        c.archive_project(id, NOW).unwrap();
+        assert_eq!(c.archived_projects().unwrap().len(), 1);
+        c.restore_project(id).unwrap();
+        assert!(c.archived_projects().unwrap().is_empty());
     }
 }

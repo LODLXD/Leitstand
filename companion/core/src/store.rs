@@ -196,6 +196,25 @@ impl Store {
         Ok(())
     }
 
+    pub fn archived_projects(&self) -> Result<Vec<Project>, Error> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id, name, color FROM projects WHERE archived = 1 ORDER BY name COLLATE NOCASE")?;
+        let rows = stmt.query_map([], |r| Ok(Project { id: r.get(0)?, name: r.get(1)?, color: r.get(2)? }))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Back into the lists, at the end, with its entries, folders and keys.
+    pub fn restore_project(&self, id: i64) -> Result<(), Error> {
+        self.conn.execute(
+            "UPDATE projects SET archived = 0,
+               position = (SELECT COALESCE(MAX(position), -1) + 1 FROM projects WHERE archived = 0)
+             WHERE id = ?1 AND archived = 1",
+            params![id],
+        )?;
+        Ok(())
+    }
+
     /// Name and colour of any project, archived ones included (for old
     /// entries in the calendar).
     pub fn all_projects(&self) -> Result<Vec<Project>, Error> {
@@ -309,6 +328,24 @@ impl Store {
 
     pub fn stop_entry(&self, at: i64) -> Result<(), Error> {
         self.conn.execute("UPDATE entries SET end = MAX(start, ?1), running = 0 WHERE running = 1", params![at])?;
+        Ok(())
+    }
+
+    /// The running entry: id and project.
+    pub fn running_entry(&self) -> Result<Option<(i64, i64)>, Error> {
+        Ok(self
+            .conn
+            .query_row("SELECT id, project_id FROM entries WHERE running = 1", [], |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()?)
+    }
+
+    /// Lets a stopped entry run on as if it had never stopped (the time in
+    /// between counts). Only when nothing else runs.
+    pub fn reopen_entry(&self, id: i64, at: i64) -> Result<(), Error> {
+        if self.running_entry()?.is_some() {
+            return Err(Error::Invalid("Es läuft schon ein Timer.".into()));
+        }
+        self.conn.execute("UPDATE entries SET running = 1, end = MAX(end, ?2) WHERE id = ?1", params![id, at])?;
         Ok(())
     }
 
@@ -460,6 +497,23 @@ mod tests {
         s.archive_project(a).unwrap();
         assert_eq!(s.projects().unwrap().len(), 1);
         assert_eq!(s.all_projects().unwrap().len(), 2);
+        assert_eq!(s.archived_projects().unwrap()[0].name, "A");
+        s.restore_project(a).unwrap();
+        let names: Vec<_> = s.projects().unwrap().into_iter().map(|p| p.name).collect();
+        assert_eq!(names, ["B", "A"]); // back at the end
+        assert!(s.archived_projects().unwrap().is_empty());
+    }
+
+    #[test]
+    fn reopened_entry_counts_the_gap() {
+        let s = store();
+        let p = s.add_project("A", "#111111").unwrap();
+        s.start_entry(p, 1000).unwrap();
+        let (id, _) = s.running_entry().unwrap().unwrap();
+        s.stop_entry(1100).unwrap();
+        s.reopen_entry(id, 2000).unwrap();
+        assert_eq!(s.seconds(p, 0, 2000).unwrap(), 1000);
+        assert!(s.reopen_entry(id, 2000).is_err()); // already running
     }
 
     #[test]
