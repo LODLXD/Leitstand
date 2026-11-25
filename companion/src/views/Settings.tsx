@@ -55,7 +55,7 @@ export default function Settings({ data, run }: { data: Overview; run: Run }) {
       <section className="card">
         <h2>Modell</h2>
         <p className="muted small">Steht auf dem Gerät links unten und lässt sich dort mit der Modell-Taste wechseln.</p>
-        <select id="model" value={data.model} onChange={(e) => run(() => api.setModel(models.indexOf(e.target.value)))}>
+        <select id="model" aria-label="Modell" value={data.model} onChange={(e) => run(() => api.setModel(models.indexOf(e.target.value)))}>
           {models.map((m) => (
             <option key={m}>{m}</option>
           ))}

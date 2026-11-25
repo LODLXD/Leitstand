@@ -1,18 +1,24 @@
 import { useCallback, useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { api, COLORS, hours, type Action, type Button, type Overview, type Preset, type ProjectDetail } from "../api";
+import { api, colorName, COLORS, hours, type Action, type Project, type Button, type Overview, type Preset, type ProjectDetail } from "../api";
 import type { Run } from "../App";
 
 const KINDS: { kind: Action["kind"]; label: string; hint: string }[] = [
   { kind: "open", label: "Öffnen", hint: "Adresse, Datei oder Ordner, optional mit einer bestimmten App" },
   { kind: "command", label: "Befehl", hint: "Läuft einmal im Projektordner. LED: pulsiert, dann grün oder rot" },
   { kind: "toggle", label: "Ein/Aus", hint: "Startet beim ersten Druck, stoppt beim nächsten. LED an, solange er läuft" },
-  { kind: "status", label: "Status", hint: "Prüft regelmäßig. Ergebnis 0 ist grün, alles andere rot" },
+  { kind: "status", label: "Status", hint: "Prüft regelmäßig. Grün, wenn der Befehl ohne Fehler endet, sonst rot" },
 ];
 
-export default function Projects({ data, run }: { data: Overview; run: Run }) {
-  const [selected, setSelected] = useState<number | null>(data.active ?? data.projects[0]?.id ?? null);
+export default function Projects({ data, run, focus }: { data: Overview; run: Run; focus: number | null }) {
+  const [selected, setSelected] = useState<number | null>(focus ?? data.active ?? data.projects[0]?.id ?? null);
   const [adding, setAdding] = useState(false);
+  const [archived, setArchived] = useState<Project[]>([]);
+  const loadArchived = useCallback(async () => setArchived(await api.archivedProjects()), []);
+  // Reload when the number of projects changes (archived or restored)
+  useEffect(() => {
+    loadArchived().catch(() => {});
+  }, [loadArchived, data.projects.length]);
 
   // Keep a valid selection when a project is archived
   useEffect(() => {
@@ -26,11 +32,16 @@ export default function Projects({ data, run }: { data: Overview; run: Run }) {
         <button onClick={() => setAdding(true)}>Neues Projekt</button>
       </header>
       <div className="split">
-        <ul className="list picker">
+        <div className="picker-column">
+        <ul className="list picker" aria-label="Projekte">
           {data.projects.map((p) => (
             <li key={p.id}>
-              <button className={p.id === selected ? "pick active" : "pick"} onClick={() => setSelected(p.id)}>
-                <span className="swatch" style={{ background: p.color }} />
+              <button
+                className={p.id === selected ? "pick active" : "pick"}
+                aria-current={p.id === selected ? "true" : undefined}
+                onClick={() => setSelected(p.id)}
+              >
+                <span className="swatch" style={{ background: p.color }} aria-hidden="true" />
                 <span className="name">{p.name}</span>
                 <span className="num muted">{hours(p.week)}</span>
               </button>
@@ -51,6 +62,23 @@ export default function Projects({ data, run }: { data: Overview; run: Run }) {
             </li>
           )}
         </ul>
+        {archived.length > 0 && (
+          <details className="archive">
+            <summary>Archiviert ({archived.length})</summary>
+            <ul className="list">
+              {archived.map((p) => (
+                <li key={p.id} className="archived">
+                  <span className="swatch" style={{ background: p.color }} aria-hidden="true" />
+                  <span className="name">{p.name}</span>
+                  <button className="ghost" onClick={() => run(() => api.restoreProject(p.id))} aria-label={`${p.name} wiederherstellen`}>
+                    Wiederherstellen
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+        </div>
         {selected !== null && <ProjectEditor key={selected} id={selected} data={data} run={run} />}
       </div>
     </>
@@ -114,19 +142,41 @@ function ProjectEditor({ id, data, run }: { id: number; data: Overview; run: Run
       <section className="card">
         <h2>Allgemein</h2>
         <form
-          className="inline"
+          className="general"
           onSubmit={async (e) => {
             e.preventDefault();
             if (await run(() => api.updateProject(id, name.trim(), color))) await load();
           }}
         >
-          <input id="project-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={32} aria-label="Name" />
-          <ColorPicker value={color} onChange={setColor} />
-          <button type="submit" disabled={!changed || !name.trim()}>
-            Speichern
-          </button>
+          <label className="field">
+            <span className="field-label">Name</span>
+            <input id="project-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={32} />
+          </label>
+          <div className="field">
+            <span className="field-label" id="project-color">
+              Farbe
+            </span>
+            <ColorPicker value={color} onChange={setColor} labelledBy="project-color" />
+          </div>
+          <div className="form-actions">
+            <button type="submit" className={changed && name.trim() ? "primary" : ""} disabled={!changed || !name.trim()}>
+              Speichern
+            </button>
+            {changed && (
+              <button
+                type="button"
+                className="ghost"
+                onClick={() => {
+                  setName(detail.name);
+                  setColor(detail.color);
+                }}
+              >
+                Verwerfen
+              </button>
+            )}
+          </div>
         </form>
-        <p className="muted small">
+        <p className="muted small stats">
           heute {hours(row?.today ?? 0)} · Woche {hours(row?.week ?? 0)}
         </p>
       </section>
@@ -157,7 +207,13 @@ function ProjectEditor({ id, data, run }: { id: number; data: Overview; run: Run
           {[1, 2, 3, 4, 5, 6].map((n) => {
             const b = detail.buttons.find((x) => x.slot === n);
             return (
-              <button key={n} className={n === slot ? "key active" : b ? "key" : "key empty"} onClick={() => setSlot(n)}>
+              <button
+                key={n}
+                className={n === slot ? "key active" : b ? "key" : "key empty"}
+                aria-pressed={n === slot}
+                aria-label={`Taste ${n}: ${b ? `${b.label}, ${KINDS.find((k) => k.kind === b.kind)?.label}` : "frei"}`}
+                onClick={() => setSlot(n)}
+              >
                 <span className="key-num">{n}</span>
                 <span className="key-label">{b?.label ?? "frei"}</span>
                 <span className="key-kind">{b ? KINDS.find((k) => k.kind === b.kind)?.label : ""}</span>
@@ -180,7 +236,10 @@ function ProjectEditor({ id, data, run }: { id: number; data: Overview; run: Run
 
       <section className="card danger-zone">
         <h2>Archivieren</h2>
-        <p className="muted small">Das Projekt verschwindet aus den Listen und vom Gerät. Seine Zeiten bleiben im Kalender.</p>
+        <p className="muted small">
+          Das Projekt verschwindet aus den Listen und vom Gerät. Seine Zeiten bleiben im Kalender, und unter „Archiviert“ holst du es
+          jederzeit zurück.
+        </p>
         {confirmArchive ? (
           <div className="form-actions">
             <button className="danger" onClick={() => run(() => api.archiveProject(id))}>
@@ -349,16 +408,17 @@ function ButtonEditor(props: {
   );
 }
 
-export function ColorPicker({ value, onChange }: { value: string; onChange: (c: string) => void }) {
+export function ColorPicker({ value, onChange, labelledBy }: { value: string; onChange: (c: string) => void; labelledBy?: string }) {
   return (
-    <span className="colors" role="radiogroup" aria-label="Farbe">
+    <span className="colors" role="radiogroup" aria-label={labelledBy ? undefined : "Farbe"} aria-labelledby={labelledBy}>
       {COLORS.map((c) => (
         <button
           key={c}
           type="button"
           role="radio"
           aria-checked={c === value}
-          aria-label={c}
+          aria-label={colorName(c)}
+          title={colorName(c)}
           className={c === value ? "dot selected" : "dot"}
           style={{ background: c }}
           onClick={() => onChange(c)}

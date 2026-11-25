@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, atTime, dayStart, hhmm, hours, overlap, type Calendar, type Entry, type Overview, type Project } from "../api";
 import type { Run } from "../App";
+import Timeline from "./Timeline";
 
 const WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
@@ -87,9 +88,10 @@ export default function CalendarView({ data, run }: { data: Overview; run: Run }
         </div>
       </header>
 
-      <div className="month" role="grid">
+      {/* Plain buttons: a grid role would need rows, and VoiceOver reads the labels fine */}
+      <div className="month" aria-label={`${MONTHS[month.getMonth()]} ${month.getFullYear()}`} role="group">
         {WEEKDAYS.map((w) => (
-          <div key={w} className="weekday" role="columnheader">
+          <div key={w} className="weekday" aria-hidden="true">
             {w}
           </div>
         ))}
@@ -101,10 +103,17 @@ export default function CalendarView({ data, run }: { data: Overview; run: Run }
           if (sameDay(d, day)) classes.push("selected");
           if (sameDay(d, new Date())) classes.push("today");
           return (
-            <button key={d.toISOString()} className={classes.join(" ")} onClick={() => setDay(d)} role="gridcell">
+            <button
+              key={d.toISOString()}
+              className={classes.join(" ")}
+              onClick={() => setDay(d)}
+              aria-pressed={sameDay(d, day)}
+              aria-current={sameDay(d, new Date()) ? "date" : undefined}
+              aria-label={`${d.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}${total > 0 ? `, ${hours(total)}` : ", keine Zeiten"}`}
+            >
               <span className="day-num">{d.getDate()}</span>
               {total > 0 && <span className="day-total">{hours(total)}</span>}
-              <span className="day-bar">
+              <span className="day-bar" aria-hidden="true">
                 {[...byProject.entries()].map(([id, secs]) => (
                   <span key={id} style={{ flexGrow: secs, background: projects.get(id)?.color ?? "var(--muted)" }} />
                 ))}
@@ -141,12 +150,6 @@ function DayDetail(props: {
   const e = dayStart(addDays(day, 1));
   const entries = (cal?.entries ?? []).filter((x) => overlap(x, s, e) > 0);
 
-  // Always the whole day, so the same time sits at the same place every day
-  const firstHour = 0;
-  const lastHour = 24;
-  const span = (lastHour - firstHour) * 3600;
-  const left = (t: number) => ((Math.max(t, s) - s - firstHour * 3600) / span) * 100;
-
   const totals = new Map<number, number>();
   for (const x of entries) totals.set(x.project_id, (totals.get(x.project_id) ?? 0) + overlap(x, s, e));
 
@@ -159,38 +162,13 @@ function DayDetail(props: {
         <button onClick={() => setEditing("new")}>Eintrag nachtragen</button>
       </div>
 
-      <div className="timeline" aria-label="Zeitstrahl">
-        <div className="timeline-track">
-          {entries.map((x) => {
-            const p = projects.get(x.project_id);
-            const l = left(x.start);
-            const w = left(Math.min(x.end, e)) - l;
-            return (
-              <button
-                key={x.id}
-                className={x.running ? "block running" : "block"}
-                style={{ left: `${l}%`, width: `max(${w}%, 4px)`, background: p?.color ?? "var(--muted)" }}
-                title={`${p?.name ?? "?"} ${hhmm(x.start)} bis ${x.running ? "jetzt" : hhmm(x.end)}`}
-                onClick={() => setEditing(x.id)}
-              />
-            );
-          })}
-        </div>
-        <div className="timeline-scale">
-          {/* Every second hour, 25 labels would crowd the scale */}
-          {Array.from({ length: (lastHour - firstHour) / 2 + 1 }, (_, i) => firstHour + i * 2).map((h) => (
-            <span key={h} style={{ left: `${((h - firstHour) * 3600 / span) * 100}%` }}>
-              {h}
-            </span>
-          ))}
-        </div>
-      </div>
+      <Timeline day={s} entries={entries} projects={projects} onSelect={(x) => setEditing(x.id)} />
 
       {totals.size > 0 && (
         <div className="day-totals">
           {[...totals.entries()].map(([id, secs]) => (
             <span key={id}>
-              <i className="swatch" style={{ background: projects.get(id)?.color }} />
+              <i className="swatch" style={{ background: projects.get(id)?.color }} aria-hidden="true" />
               {projects.get(id)?.name} {hours(secs)}
             </span>
           ))}
@@ -234,7 +212,7 @@ function DayDetail(props: {
 function EntryRow({ entry, project, onEdit }: { entry: Entry; project?: Project; onEdit: () => void }) {
   return (
     <li className="row entry">
-      <span className="swatch" style={{ background: project?.color }} />
+      <span className="swatch" style={{ background: project?.color }} aria-hidden="true" />
       <span className="name">
         {project?.name ?? "Gelöschtes Projekt"}
         {entry.running && <span className="badge">läuft</span>}
@@ -244,7 +222,7 @@ function EntryRow({ entry, project, onEdit }: { entry: Entry; project?: Project;
       </span>
       <span className="num muted">{hours(entry.end - entry.start)}</span>
       <span className="actions">
-        <button className="ghost" onClick={onEdit}>
+        <button className="ghost" onClick={onEdit} aria-label={`${project?.name ?? "Eintrag"} ${hhmm(entry.start)} bearbeiten`}>
           Bearbeiten
         </button>
       </span>

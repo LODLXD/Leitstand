@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, type Overview } from "./api";
+import { api, hhmm, type Overview } from "./api";
 import Today from "./views/Today";
 import CalendarView from "./views/CalendarView";
 import Projects from "./views/Projects";
@@ -20,6 +20,12 @@ export default function App() {
     return TABS.some((t) => t.id === fromHash) ? fromHash : "today";
   });
   const [data, setData] = useState<Overview | null>(null);
+  // Project the Projekte tab opens with (from "Bearbeiten" on Heute)
+  const [focus, setFocus] = useState<number | null>(null);
+  const openProject = useCallback((id: number) => {
+    setFocus(id);
+    setTab("projects");
+  }, []);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -59,12 +65,20 @@ export default function App() {
       <nav className="nav" aria-label="Bereiche">
         <div className="brand">Leitstand</div>
         {TABS.map((t) => (
-          <button key={t.id} className={t.id === tab ? "nav-item active" : "nav-item"} onClick={() => setTab(t.id)}>
+          <button
+            key={t.id}
+            className={t.id === tab ? "nav-item active" : "nav-item"}
+            aria-current={t.id === tab ? "page" : undefined}
+            onClick={() => {
+              setFocus(null);
+              setTab(t.id);
+            }}
+          >
             {t.label}
           </button>
         ))}
         <div className={data?.device ? "device on" : "device"}>
-          <span className="device-dot" />
+          <span className="device-dot" aria-hidden="true" />
           {data?.device ? "Gerät verbunden" : "Gerät nicht verbunden"}
         </div>
       </nav>
@@ -77,19 +91,43 @@ export default function App() {
             </button>
           </p>
         )}
+        {data?.slept && <SleepQuestion data={data} run={run} />}
         {!data ? (
           <p className="muted">Lädt …</p>
         ) : tab === "today" ? (
-          <Today data={data} run={run} />
+          <Today data={data} run={run} openProject={openProject} />
         ) : tab === "calendar" ? (
           <CalendarView data={data} run={run} />
         ) : tab === "projects" ? (
-          <Projects data={data} run={run} />
+          <Projects key={focus ?? "projects"} data={data} run={run} focus={focus} />
         ) : (
           <Settings data={data} run={run} />
         )}
       </main>
     </div>
+  );
+}
+
+/** The Mac slept while the timer ran; ask whether that was work. */
+function SleepQuestion({ data, run }: { data: Overview; run: Run }) {
+  const slept = data.slept!;
+  const name = data.projects.find((p) => p.id === slept.project_id)?.name ?? "Der Timer";
+  return (
+    <section className="notice" role="alert">
+      <p>
+        <strong>Pause erkannt.</strong> Der Mac hat von {hhmm(slept.from)} bis {hhmm(slept.to)} geschlafen. „{name}“ wurde um{" "}
+        {hhmm(slept.from)} gestoppt, die Zeit dazwischen zählt nicht.
+      </p>
+      <div className="form-actions">
+        <button className="primary" onClick={() => run(() => api.resumeAfterSleep(false))}>
+          Weiter ab jetzt
+        </button>
+        <button onClick={() => run(() => api.resumeAfterSleep(true))}>Pause mitzählen</button>
+        <button className="ghost" onClick={() => run(api.dismissSleep)}>
+          Gestoppt lassen
+        </button>
+      </div>
+    </section>
   );
 }
 

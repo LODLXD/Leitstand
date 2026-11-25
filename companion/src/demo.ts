@@ -6,12 +6,16 @@ import type { Button, Entry, Project } from "./api";
 
 type Args = Record<string, unknown>;
 
-const now = () => Math.floor(Date.now() / 1000);
 const at = (daysAgo: number, h: number, m = 0) => {
   const d = new Date();
   return Math.floor(new Date(d.getFullYear(), d.getMonth(), d.getDate() - daysAgo, h, m).getTime() / 1000);
 };
+// The demo always plays at 15:42 today, so screenshots look the same at
+// any hour; the clock still ticks from there.
+const loaded = Date.now();
+const now = () => at(0, 15, 42) + Math.floor((Date.now() - loaded) / 1000);
 
+const archived: Project[] = [{ id: 5, name: "Bachelorarbeit", color: "#a855f7" }];
 const projects: Project[] = [
   { id: 1, name: "Kliqtape Branding", color: "#22c55e" },
   { id: 2, name: "Libsignal", color: "#06b6d4" },
@@ -53,6 +57,8 @@ for (let daysAgo = 27; daysAgo >= 1; daysAgo--) {
 }
 // Today: a finished block and the running one
 entries.push({ id: nextId++, project_id: 2, start: at(0, 8, 30), end: at(0, 10, 5), running: false });
+entries.push({ id: nextId++, project_id: 1, start: at(0, 10, 20), end: at(0, 12, 35), running: false });
+entries.push({ id: nextId++, project_id: 4, start: at(0, 13, 10), end: at(0, 13, 55), running: false });
 const runningStart = now() - (1 * 3600 + 42 * 60 + 7);
 entries.push({ id: nextId++, project_id: 1, start: runningStart, end: now(), running: true });
 
@@ -72,6 +78,8 @@ function overview() {
     session: now() - runningStart,
     model: "Opus 5.5",
     device: "Firmware 0.4.0, Protokoll 2",
+    // ?slept shows the question after a sleep
+    slept: new URLSearchParams(location.search).has("slept") ? { project_id: 1, from: at(0, 12, 35), to: at(0, 13, 5) } : null,
   };
 }
 
@@ -89,9 +97,10 @@ const handlers: Record<string, (a: Args) => unknown> = {
     return { ...projects.find((p) => p.id === id), folders: folders[id] ?? [], buttons: buttons[id] ?? [] };
   },
   presets: () => presets,
+  archived_projects: () => archived,
   button_output: (a) => (a.slot === 5 ? "build\tpass\t2m10s\ntest\tpass\t1m42s\nlint\tpass\t18s\n" : null),
   calendar: (a) => ({
-    projects,
+    projects: [...projects, ...archived],
     entries: entries
       .map((e) => (e.running ? { ...e, end: now() } : e))
       .filter((e) => e.start < (a.to as number) && e.end > (a.from as number)),

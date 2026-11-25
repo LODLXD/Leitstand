@@ -10,6 +10,8 @@ export type Overview = {
   session: number;
   model: string;
   device: string | null;
+  /** The timer stopped because the Mac slept (from, to in unix seconds). */
+  slept: { project_id: number; from: number; to: number } | null;
 };
 
 export type Action =
@@ -43,6 +45,10 @@ export const api = {
   addProject: (name: string, color: string) => call<number>("add_project", { name, color }),
   updateProject: (id: number, name: string, color: string) => call<void>("update_project", { id, name, color }),
   archiveProject: (id: number) => call<void>("archive_project", { id }),
+  archivedProjects: () => call<Project[]>("archived_projects"),
+  restoreProject: (id: number) => call<void>("restore_project", { id }),
+  resumeAfterSleep: (keep: boolean) => call<void>("resume_after_sleep", { keep }),
+  dismissSleep: () => call<void>("dismiss_sleep"),
   projectDetail: (id: number) => call<ProjectDetail>("project_detail", { id }),
   addFolder: (id: number, path: string) => call<void>("add_folder", { id, path }),
   removeFolder: (id: number, path: string) => call<void>("remove_folder", { id, path }),
@@ -66,7 +72,8 @@ export const api = {
 const pad = (n: number) => String(n).padStart(2, "0");
 
 export const clock = (s: number) => `${Math.floor(s / 3600)}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
-export const hours = (s: number) => `${Math.floor(s / 3600)}:${pad(Math.floor((s % 3600) / 60))} h`;
+// Same format as on the device: "4:15h"
+export const hours = (s: number) => `${Math.floor(s / 3600)}:${pad(Math.floor((s % 3600) / 60))}h`;
 
 /** Seconds of `entry` that fall into `from..to` (unix seconds). */
 export const overlap = (e: Entry, from: number, to: number) => Math.max(0, Math.min(e.end, to) - Math.max(e.start, from));
@@ -85,3 +92,6 @@ export const atTime = (day: number, value: string) => {
 };
 
 export const COLORS = ["#22c55e", "#06b6d4", "#3b82f6", "#a855f7", "#ec4899", "#f97316", "#eab308", "#64748b"];
+/** Spoken names for VoiceOver, same order as COLORS. */
+export const COLOR_NAMES = ["Grün", "Türkis", "Blau", "Lila", "Pink", "Orange", "Gelb", "Grau"];
+export const colorName = (c: string) => COLOR_NAMES[COLORS.indexOf(c)] ?? "eigene Farbe";
