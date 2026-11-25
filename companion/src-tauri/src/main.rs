@@ -1,20 +1,25 @@
-// Leitstand Mac app: menu bar, window and the USB link to the device.
-// Everything that decides something lives in leitstand-core; this file only
-// moves bytes, runs the threads and wires up Tauri.
+// Leitstand Mac app: menu bar, window, the USB link to the device and the
+// project keys. Everything that decides something lives in leitstand-core;
+// this file only moves bytes, runs threads and wires up Tauri.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod actions;
 
 use std::io::{ErrorKind, Read, Write};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use leitstand_core::controller::{Controller, Overview};
+use leitstand_core::buttons::{Button, Preset};
+use leitstand_core::controller::{ActionRequest, Calendar, Controller, DeviceSettings, Overview, ProjectDetail};
 use leitstand_core::store::Store;
 use leitstand_core::time::clock;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, State, WindowEvent};
+
+use actions::Runner;
 
 const TRAY_ID: &str = "leitstand";
 /// Keep the device "online": it shows "Nicht verbunden" after 5 s silence.
@@ -22,12 +27,20 @@ const STATE_EVERY: Duration = Duration::from_secs(1);
 const HEARTBEAT_EVERY: Duration = Duration::from_secs(5);
 
 #[derive(Clone)]
-struct Shared(Arc<Mutex<Controller>>);
+pub struct Shared {
+    controller: Arc<Mutex<Controller>>,
+    started: Instant,
+}
 
 impl Shared {
-    fn lock(&self) -> MutexGuard<'_, Controller> {
+    pub fn lock(&self) -> MutexGuard<'_, Controller> {
         // A panic in one thread must not take the whole app down with it
-        self.0.lock().unwrap_or_else(|e| e.into_inner())
+        self.controller.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Monotonic milliseconds for animations and timeouts.
+    pub fn ms(&self) -> u64 {
+        self.started.elapsed().as_millis() as u64
     }
 }
 
@@ -35,28 +48,30 @@ fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
+type Res<T> = Result<T, String>;
+
 fn err(e: impl std::fmt::Display) -> String {
-    format!("Datenbankfehler: {e}")
+    e.to_string()
 }
 
 // --- commands for the window ---
 
 #[tauri::command]
-fn overview(state: State<Shared>) -> Result<Overview, String> {
+fn overview(state: State<Shared>) -> Res<Overview> {
     state.lock().overview(now()).map_err(err)
 }
 
 #[tauri::command]
-fn start(state: State<Shared>, id: i64) -> Result<(), String> {
+fn start(state: State<Shared>, id: i64) -> Res<()> {
     state.lock().start(id, now()).map_err(err)
 }
 
 #[tauri::command]
-fn stop(state: State<Shared>) -> Result<(), String> {
+fn stop(state: State<Shared>) -> Res<()> {
     state.lock().stop(now()).map_err(err)
 }
 
-fn check_project(name: &str, color: &str) -> Result<(), String> {
+fn check_project(name: &str, color: &str) -> Res<()> {
     if name.trim().is_empty() || name.chars().count() > 32 {
         return Err("Der Name braucht 1 bis 32 Zeichen.".into());
     }
@@ -68,20 +83,113 @@ fn check_project(name: &str, color: &str) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn add_project(state: State<Shared>, name: String, color: String) -> Result<i64, String> {
+fn add_project(state: State<Shared>, name: String, color: String) -> Res<i64> {
     check_project(&name, &color)?;
     state.lock().add_project(name.trim(), &color).map_err(err)
 }
 
 #[tauri::command]
-fn update_project(state: State<Shared>, id: i64, name: String, color: String) -> Result<(), String> {
+fn update_project(state: State<Shared>, id: i64, name: String, color: String) -> Res<()> {
     check_project(&name, &color)?;
     state.lock().update_project(id, name.trim(), &color).map_err(err)
 }
 
 #[tauri::command]
-fn archive_project(state: State<Shared>, id: i64) -> Result<(), String> {
+fn archive_project(state: State<Shared>, id: i64) -> Res<()> {
     state.lock().archive_project(id, now()).map_err(err)
+}
+
+#[tauri::command]
+fn project_detail(state: State<Shared>, id: i64) -> Res<ProjectDetail> {
+    state.lock().project_detail(id).map_err(err)
+}
+
+#[tauri::command]
+fn add_folder(state: State<Shared>, id: i64, path: String) -> Res<()> {
+    state.lock().add_folder(id, &path).map_err(err)
+}
+
+#[tauri::command]
+fn remove_folder(state: State<Shared>, id: i64, path: String) -> Res<()> {
+    state.lock().remove_folder(id, &path).map_err(err)
+}
+
+#[tauri::command]
+fn set_button(state: State<Shared>, id: i64, button: Button) -> Res<()> {
+    state.lock().set_button(id, &button).map_err(err)
+}
+
+#[tauri::command]
+fn clear_button(state: State<Shared>, id: i64, slot: u8) -> Res<()> {
+    state.lock().clear_button(id, slot).map_err(err)
+}
+
+#[tauri::command]
+fn presets(state: State<Shared>) -> Vec<Preset> {
+    state.lock().presets()
+}
+
+/// Tries a key from the window, exactly as if it was pressed on the device.
+#[tauri::command]
+fn try_button(state: State<Shared>, runner: State<Runner>, id: i64, slot: u8) -> Res<()> {
+    let detail = state.lock().project_detail(id).map_err(err)?;
+    let button = detail.buttons.into_iter().find(|b| b.slot == slot).ok_or("Die Taste ist nicht belegt.")?;
+    let folder = detail.folders.into_iter().next();
+    if button.needs_folder() && folder.is_none() {
+        return Err("Erst einen Ordner verbinden: die Taste läuft im Projektordner.".into());
+    }
+    runner.run(ActionRequest { project_id: id, button, folder }, &state, state.ms());
+    Ok(())
+}
+
+#[tauri::command]
+fn button_output(runner: State<Runner>, id: i64, slot: u8) -> Option<String> {
+    runner.output((id, slot))
+}
+
+#[tauri::command]
+fn calendar(state: State<Shared>, from: i64, to: i64) -> Res<Calendar> {
+    state.lock().calendar(from, to, now()).map_err(err)
+}
+
+#[tauri::command]
+fn add_entry(state: State<Shared>, project: i64, start: i64, end: i64) -> Res<i64> {
+    state.lock().add_entry(project, start, end, now()).map_err(err)
+}
+
+#[tauri::command]
+fn update_entry(state: State<Shared>, id: i64, project: i64, start: i64, end: i64) -> Res<()> {
+    state.lock().update_entry(id, project, start, end, now()).map_err(err)
+}
+
+#[tauri::command]
+fn delete_entry(state: State<Shared>, id: i64) -> Res<()> {
+    state.lock().delete_entry(id).map_err(err)
+}
+
+#[tauri::command]
+fn device_settings(state: State<Shared>) -> DeviceSettings {
+    state.lock().device_settings()
+}
+
+#[tauri::command]
+fn set_device_settings(state: State<Shared>, settings: DeviceSettings) -> Res<()> {
+    state.lock().set_device_settings(settings).map_err(err)
+}
+
+#[tauri::command]
+fn models(state: State<Shared>) -> Vec<&'static str> {
+    state.lock().models()
+}
+
+#[tauri::command]
+fn set_model(state: State<Shared>, index: usize) -> Res<()> {
+    state.lock().set_model(index).map_err(err)
+}
+
+#[tauri::command]
+fn data_folder(app: AppHandle) -> Res<String> {
+    app.path().app_data_dir().map(|p| p.display().to_string()).map_err(err)
 }
 
 // --- device link ---
@@ -93,9 +201,7 @@ fn find_port() -> Option<String> {
     ports.into_iter().map(|p| p.port_name).find(|n| n.starts_with("/dev/cu.usbmodem"))
 }
 
-fn device_loop(shared: Shared, app: AppHandle) {
-    let started = Instant::now();
-    let ms = move || started.elapsed().as_millis() as u64;
+fn device_loop(shared: Shared, runner: Runner, app: AppHandle) {
     loop {
         let Some(name) = find_port() else {
             thread::sleep(Duration::from_secs(1));
@@ -121,29 +227,36 @@ fn device_loop(shared: Shared, app: AppHandle) {
             }
 
             let mut outgoing = Vec::new();
+            let actions;
             {
                 let mut c = shared.lock();
                 while let Some(pos) = buffer.iter().position(|b| *b == b'\n') {
                     let line: Vec<u8> = buffer.drain(..=pos).collect();
-                    match c.on_line(&String::from_utf8_lossy(&line), now(), ms()) {
-                        Ok(lines) => outgoing.extend(lines),
-                        Err(e) => eprintln!("leitstand: {e}"),
+                    if let Err(e) = c.on_line(&String::from_utf8_lossy(&line), now(), shared.ms()) {
+                        eprintln!("leitstand: {e}");
                     }
                 }
                 // Garbage without line ends must not grow forever
                 if buffer.len() > 4096 {
                     buffer.clear();
                 }
-                c.tick(ms());
-                if let Ok(state) = c.state_line(now())
-                    && (state != last_sent || last_sent_at.elapsed() >= STATE_EVERY) {
-                        outgoing.push(state.clone());
-                        last_sent = state;
-                        last_sent_at = Instant::now();
-                    }
+                c.tick(shared.ms());
+                outgoing.extend(c.take_device_lines());
+                actions = c.take_actions();
                 if c.take_open_window() {
                     show_window(&app);
                 }
+            }
+            // Outside the lock: running an action reports back through it
+            for request in actions {
+                runner.run(request, &shared, shared.ms());
+            }
+            if let Ok(state) = shared.lock().state_line(now(), shared.ms())
+                && (state != last_sent || last_sent_at.elapsed() >= STATE_EVERY)
+            {
+                outgoing.push(state.clone());
+                last_sent = state;
+                last_sent_at = Instant::now();
             }
             for line in outgoing {
                 if port.write_all(format!("{line}\n").as_bytes()).is_err() {
@@ -156,11 +269,12 @@ fn device_loop(shared: Shared, app: AppHandle) {
     }
 }
 
-/// Heartbeat for the running entry and the menu bar title, also without a
-/// device (the timer can run from the window alone).
-fn clock_loop(shared: Shared, app: AppHandle) {
+/// Heartbeat for the running entry, status keys and the menu bar title,
+/// also without a device (the timer can run from the window alone).
+fn clock_loop(shared: Shared, runner: Runner, app: AppHandle) {
     let mut last_heartbeat = Instant::now();
     loop {
+        runner.poll(&shared);
         let overview = {
             let c = shared.lock();
             if last_heartbeat.elapsed() >= HEARTBEAT_EVERY {
@@ -199,6 +313,7 @@ fn show_window(app: &AppHandle) {
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             // Menu bar app: no Dock icon, the window opens from the menu bar
             #[cfg(target_os = "macos")]
@@ -206,15 +321,18 @@ fn main() {
 
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
-            let store = Store::open(&dir.join("leitstand.sqlite"))?;
-            let shared = Shared(Arc::new(Mutex::new(Controller::new(store)?)));
+            let store = Store::open(&dir.join("leitstand.sqlite")).map_err(|e| e.to_string())?;
+            let controller = Controller::new(store).map_err(|e| e.to_string())?;
+            let shared = Shared { controller: Arc::new(Mutex::new(controller)), started: Instant::now() };
+            let runner = Runner::default();
             app.manage(shared.clone());
+            app.manage(runner.clone());
 
             let open = MenuItem::with_id(app, "open", "Leitstand öffnen", true, None::<&str>)?;
             let toggle = MenuItem::with_id(app, "toggle", "Timer starten oder stoppen", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Beenden", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open, &toggle, &PredefinedMenuItem::separator(app)?, &quit])?;
-            let tray_shared = shared.clone();
+            let (tray_shared, tray_runner) = (shared.clone(), runner.clone());
             TrayIconBuilder::with_id(TRAY_ID)
                 .icon(app.default_window_icon().cloned().expect("bundle icon"))
                 .menu(&menu)
@@ -231,20 +349,20 @@ fn main() {
                         }
                     }
                     "quit" => {
-                        // Quitting stops the timer: time without the app is
-                        // not tracked
+                        // Quitting stops the timer and anything the keys
+                        // started: time without the app is not tracked
                         let _ = tray_shared.lock().stop(now());
+                        tray_runner.stop_all();
                         app.exit(0);
                     }
                     _ => {}
                 })
                 .build(app)?;
 
+            let (handle, s, r) = (app.handle().clone(), shared.clone(), runner.clone());
+            thread::spawn(move || device_loop(s, r, handle));
             let handle = app.handle().clone();
-            let s = shared.clone();
-            thread::spawn(move || device_loop(s, handle));
-            let handle = app.handle().clone();
-            thread::spawn(move || clock_loop(shared, handle));
+            thread::spawn(move || clock_loop(shared, runner, handle));
 
             show_window(app.handle());
             Ok(())
@@ -256,7 +374,31 @@ fn main() {
                 let _ = window.hide();
             }
         })
-        .invoke_handler(tauri::generate_handler![overview, start, stop, add_project, update_project, archive_project])
+        .invoke_handler(tauri::generate_handler![
+            overview,
+            start,
+            stop,
+            add_project,
+            update_project,
+            archive_project,
+            project_detail,
+            add_folder,
+            remove_folder,
+            set_button,
+            clear_button,
+            presets,
+            try_button,
+            button_output,
+            calendar,
+            add_entry,
+            update_entry,
+            delete_entry,
+            device_settings,
+            set_device_settings,
+            models,
+            set_model,
+            data_folder,
+        ])
         .run(tauri::generate_context!())
         .expect("Leitstand konnte nicht starten");
 }
