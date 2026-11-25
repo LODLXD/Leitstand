@@ -206,6 +206,21 @@ void test_split_texts_stay_in_their_column() {
   TEST_ASSERT_LESS_THAN(number.x - 8, task.x + static_cast<int>(strlen(task.text)) * 8);
 }
 
+void test_split_long_title_wraps_at_a_space() {
+  ui::Screen screen = screenFor(stateFrom(
+      "{\"cmd\":\"state\",\"view\":\"main\",\"header\":{\"title\":\"Kliqtape Branding\",\"time\":\"0:42:10\"}}"));
+  const ui::Region& top = screen.regions[0];
+  TEST_ASSERT_EQUAL_STRING("Kliqtape", top.texts[0].text);
+  TEST_ASSERT_EQUAL_STRING("Branding", top.texts[2].text);
+  TEST_ASSERT_EQUAL(8, top.texts[0].y);
+  TEST_ASSERT_EQUAL(56, top.texts[1].y);  // time moved down
+  TEST_ASSERT_LESS_OR_EQUAL(91, top.texts[1].y + 32 - 1);
+  screen = screenFor(stateFrom("{\"cmd\":\"state\",\"view\":\"main\",\"header\":{\"title\":\"Libsignal\"}}"));
+  TEST_ASSERT_EQUAL_STRING("Libsignal", screen.regions[0].texts[0].text);
+  TEST_ASSERT_EQUAL_STRING("", screen.regions[0].texts[2].text);
+  TEST_ASSERT_EQUAL(14, screen.regions[0].texts[0].y);
+}
+
 void test_split_preview_selection_has_a_frame() {
   ui::Screen screen = screenFor(stateFrom(
       "{\"cmd\":\"state\",\"view\":\"preview\",\"lines\":[{\"text\":\"A\",\"color\":\"#22c55e\"},"
@@ -330,6 +345,7 @@ int main() {
   RUN_TEST(test_split_view_positions);
   RUN_TEST(test_split_timer_update_is_one_text_command);
   RUN_TEST(test_split_texts_stay_in_their_column);
+  RUN_TEST(test_split_long_title_wraps_at_a_space);
   RUN_TEST(test_split_preview_selection_has_a_frame);
   RUN_TEST(test_four_lines_fit_above_the_footer);
   RUN_TEST(test_changing_line_count_redraws_everything);

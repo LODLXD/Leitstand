@@ -233,10 +233,32 @@ void layoutSplit(const State& state, Screen& out) {
   Region& top = out.regions[0];
   beginRegion(top, 0, 0, kLeft - 1, 91, kPanel);
   addRect(top, 0, 0, kAccent - 1, 91, accent);
-  setBoxText(top.texts[0], Align::Left, kLeftX, 14, Font::F10x20, kWhite, kPanel, kLeftRight - kLeftX,
-             charsFitting(kLeftRight - kLeftX, Font::F10x20), state.title);
-  setBoxText(top.texts[1], Align::Left, kLeftX, 50, Font::F16x32, kWhite, kPanel, kLeftRight - kLeftX,
-             charsFitting(kLeftRight - kLeftX, Font::F16x32), state.time);
+  // Long project names wrap at a space onto a second line (e.g. "Kliqtape
+  // Branding"); the time moves down a little to make room.
+  const uint8_t perLine = charsFitting(kLeftRight - kLeftX, Font::F10x20);
+  char first[kMaxText + 1];
+  const char* second = "";
+  const size_t titleLength = strlen(state.title);
+  size_t cut = titleLength;
+  if (titleLength > perLine) {
+    cut = perLine;
+    for (size_t i = perLine; i > 0; --i) {
+      if (state.title[i] == ' ') {
+        cut = i;
+        break;
+      }
+    }
+    second = state.title + cut + (state.title[cut] == ' ' ? 1 : 0);
+  }
+  memcpy(first, state.title, cut);
+  first[cut] = '\0';
+  const bool twoLines = second[0] != '\0';
+  setBoxText(top.texts[0], Align::Left, kLeftX, twoLines ? 8 : 14, Font::F10x20, kWhite, kPanel, kLeftRight - kLeftX,
+             perLine, first);
+  setBoxText(top.texts[2], Align::Left, kLeftX, 30, Font::F10x20, kWhite, kPanel, kLeftRight - kLeftX, perLine,
+             second);
+  setBoxText(top.texts[1], Align::Left, kLeftX, twoLines ? 56 : 50, Font::F16x32, kWhite, kPanel,
+             kLeftRight - kLeftX, charsFitting(kLeftRight - kLeftX, Font::F16x32), state.time);
 
   // Left: two label/value rows (e.g. today, week)
   Region& stats = out.regions[1];
