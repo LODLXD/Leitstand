@@ -9,7 +9,7 @@ Kurz und datiert. Neue Einträge oben. Wer eine Entscheidung ändert, schreibt e
 - **Rad:** Drehen öffnet die Projektliste, das aktive Projekt läuft beim Blättern weiter. Kurz drücken stoppt oder startet den Timer, in der Liste wechselt es das Projekt. Lang drücken springt zum Projekt aus der Notiz. Übersichten gehören auf den Mac.
 - **Drehrichtung umgedreht** (`ENC_REVERSE`), am Gerät geprüft. Pro Rastung 4 Schritte, passt.
 - **Neue Felder `side` und `notice`** statt die alten Felder umzudeuten. Alte Firmware ignoriert sie, darum bleibt es Protokoll 2.
-- **Schrift JetBrains Mono** (OFL) als Datei fürs Display gewählt, siehe [DISPLAY-FONT.md](DISPLAY-FONT.md). Die Firmware ändert sich dafür nicht.
+- **Schrift JetBrains Mono** (OFL) als Datei fürs Display gewählt und am Gerät eingespielt, siehe [DISPLAY-FONT.md](DISPLAY-FONT.md). Die Firmware ändert sich dafür nicht. Die Karte muss FAT32 mit 4-KB-Blöcken sein, FAT16 wurde nicht gelesen.
 
 ## 2026-11-25: Neues Tastenlayout (Protokoll 2, Firmware 0.3.0)
 
