@@ -2,6 +2,11 @@
 
 Kurz und datiert. Neue Einträge oben. Wer eine Entscheidung ändert, schreibt einen neuen Eintrag und verweist auf den alten.
 
+## 2026-11-25: Mac-App mit Tauri statt Hammerspoon
+
+- Die App braucht eine richtige Oberfläche (Projekte, Zeiten korrigieren, Auswertung). Das ist in Hammerspoon mühsam. Tauri: Kern in Rust, Oberfläche in React und TypeScript wie Aarons PWAs, klein genug, um dauernd zu laufen.
+- Vorbild timeBuzzer, aber lokal ohne Konto und Cloud. Plan und Meilensteine C1 bis C7 in [COMPANION.md](COMPANION.md).
+
 ## 2026-11-25: Geteilte Hauptansicht und Bedienung am Rad (0.4.0)
 
 - **Entwurf C** von vier Varianten gewählt: links Projekt, Uhr und Werte, rechts die 4 Agents des aktiven Projekts. Linke Spalte 152 px, Trennlinien 2 px und heller. Meldungen aus anderen Projekten unten mit Projektfarbe.

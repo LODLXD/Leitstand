@@ -40,7 +40,7 @@ Der Leitstand ist ein Bedienpult für den Schreibtisch, gebaut von Aaron und Noa
 ```mermaid
 sequenceDiagram
   participant G as Leitstand (ESP32-S3)
-  participant M as Mac (Hammerspoon)
+  participant M as Mac (Mac-App)
   G->>M: {"evt":"hello", ...}
   M->>G: {"cmd":"state","view":"main", ...}
   Note over G: zeichnet Ansicht, setzt LEDs
@@ -165,7 +165,7 @@ Die Version steht in `firmware/src/version.h` und oben in [CHANGELOG.md](CHANGEL
 └── LICENSE
 ```
 
-Später dazu: `tools/sim.py` und `companion/hammerspoon/`.
+Später dazu: `companion/` (Mac-App mit Tauri, siehe [COMPANION.md](docs/COMPANION.md)).
 
 ## Grenzen und Ideen
 

@@ -1,84 +1,87 @@
-# Companion: Vorschlag
+# Companion: die Mac-App
 
-> Stand 25.11.2026, Vorschlag zur Abstimmung. Noch nichts davon ist gebaut.
+> Stand 25.11.2026, abgestimmt mit Aaron. Noch nichts davon ist gebaut, nur ein Spielprogramm zum Ausprobieren der Bedienung.
 
-Das Gerät ist absichtlich dumm (siehe [FIRMWARE.md](FIRMWARE.md), Abschnitt 1): Es zeigt an, was der Mac schickt, und meldet Tasten und Drehrad. **Projekte, Zeiten, Agents und was eine Taste bedeutet, entscheidet der Companion auf dem Mac.** Ohne ihn zeigt der Leitstand nur „Nicht verbunden“.
+Das Gerät ist absichtlich dumm (siehe [FIRMWARE.md](FIRMWARE.md), Abschnitt 1): Es zeigt an, was der Mac schickt, und meldet Tasten und Drehrad. **Projekte, Zeiten, Agents und was eine Taste bedeutet, entscheidet die App auf dem Mac.** Ohne sie zeigt der Leitstand nur „Nicht verbunden“.
+
+## Vorbild und Abgrenzung
+
+Orientiert an [timeBuzzer](https://timebuzzer.com): Dort wählt man das Projekt in der App, ein Druck auf den Buzzer startet oder stoppt die Zeit, der Buzzer leuchtet in der Projektfarbe. Einträge lassen sich nachtragen und korrigieren, die App erinnert, wenn keine Zeit läuft.
+
+Übernommen: Gerät für Start, Stopp und Wechsel, alles andere in der App. Projektfarbe am Gerät. Einträge korrigierbar. Erinnerungen.
+
+Anders: **lokal auf dem Mac, ohne Konto und ohne Cloud** (timeBuzzer gleicht über ein eigenes Konto ab). Nach außen später nur OpenProject. Dazu die **Agents**: bis zu 4 pro Projekt, mit Zustand am Gerät und Verlauf in der App.
 
 ## Aufgaben
 
-- Verbindung zum Gerät halten: Port finden, `hello` abwarten, bei Abbruch neu verbinden, mindestens alle 2 s ein `state` oder `ping`
-- Projekte führen: anlegen, umbenennen, Farbe, einer Taste zuordnen, archivieren
-- Zeit erfassen: aktives Projekt, Pause, Tages-, Wochen- und Monatssummen
-- Agent-Zustände sammeln (arbeitet, wartet, fertig, Fehler) und melden
-- Aus allem den `state` bauen und schicken, nur wenn sich etwas geändert hat oder die Zeit weiterläuft
-- Tasten und Drehrad auswerten (Tabelle in FIRMWARE.md, Abschnitt 8)
-- Kritische Freigaben: nur über den Sicherheitsschlüssel ([SECURITY.md](SECURITY.md)). Events in `critical` zusätzlich ignorieren
+- Verbindung zum Gerät halten: Port finden, `hello` abwarten, bei Abbruch neu verbinden, mindestens jede Sekunde ein `state`
+- Projekte führen: anlegen, Farbe, die 6 Projekttasten belegen, archivieren
+- Zeit erfassen: aktives Projekt, Stopp und Start, Einträge nachtragen und korrigieren, Leerlauf erkennen
+- Agents je Projekt: Zustand aus Claude Code, Verlauf protokollieren, LED an der Agent-Taste (an = arbeitet, blinkt = braucht etwas)
+- Aus allem den `state` bauen, Rad und Tasten auswerten (FIRMWARE.md, Abschnitt 8)
+- Auswertungen (Heute, Woche, Monat) nur in der App, nicht am Gerät
+- Kritische Freigaben nur über den Sicherheitsschlüssel ([SECURITY.md](SECURITY.md)). Nur dabei springt das Gerät auf und piept
 
-## Technik
+## Technik: Tauri
 
-**Empfehlung: Hammerspoon** (wie in FIRMWARE.md vorgesehen).
+**Entscheidung: eine Mac-App mit [Tauri](https://tauri.app).** Kern in Rust, Oberfläche in React und TypeScript.
 
-| | Hammerspoon (Lua) | Python | Swift-App |
-|---|---|---|---|
-| Serielle Schnittstelle | `hs.serial` eingebaut | `pyserial` | `IOKit` / ORSSerialPort |
-| Fenster, Apps, Tastenkürzel, Menüleiste | eingebaut, genau dafür gemacht | nur über Umwege | nativ, viel Code |
-| HTTP (OpenProject) | `hs.http` | `requests` | `URLSession` |
-| Tests | Kern in reinem Lua, Tests mit `busted` außerhalb von Hammerspoon | sehr gut | gut |
-| Aufwand bis zum ersten Bild | klein | klein | groß |
+| | Tauri | Hammerspoon | Electron | Swift |
+|---|---|---|---|---|
+| Oberfläche für Projekte, Zeiten, Auswertung | React, wie Aarons PWAs | mühsam | React | SwiftUI, neu zu lernen |
+| Läuft dauernd im Hintergrund | klein und sparsam | ja | schwer (Chromium) | sehr sparsam |
+| Serielle Schnittstelle, SQLite, lokaler Server | Rust-Bibliotheken | teils | Node-Bibliotheken | nativ |
+| Neue Sprache im Projekt | Rust (kleiner Teil) | Lua | keine | Swift |
 
-Hammerspoon kann das, was später am meisten zählt: auf Tastendruck das Fenster eines Agents nach vorn holen, App wechseln, Benachrichtigungen, Menüleisten-Symbol. Python könnte das alles nur über Umwege.
+Der erste Vorschlag (Hammerspoon) fällt weg, weil die App eine richtige Oberfläche braucht. Rust bleibt auf den Kern beschränkt.
 
 **Aufbau:**
 
-```mermaid
-flowchart LR
-  subgraph Mac
-    subgraph Companion
-      D[device.lua<br/>Port, Zeilen, Neuverbinden] <--> C[controller.lua<br/>Events auswerten]
-      C <--> S[store.lua<br/>Projekte, Zeiten]
-      C --> B[state.lua<br/>state bauen]
-      Q[sources/<br/>lokal, OpenProject, Agents] --> S
-      M[menu.lua<br/>Menüleiste] --> S
-    end
-  end
-  B --> D
-  D <-- USB --> G[Leitstand]
+```
+Leitstand.app (Tauri)
+├── Kern in Rust (läuft immer im Hintergrund)
+│   ├── device     USB-Verbindung, Wiederverbinden, hello
+│   ├── engine     Projekte, Timer, Agents, Ansichten → state fürs Gerät
+│   ├── store      SQLite: Projekte, Aufgaben, Zeiteinträge, Agent-Verlauf
+│   ├── hooks      lokaler Empfang für Claude Code (nur 127.0.0.1, mit Token)
+│   └── mac        Fenster nach vorn holen, Benachrichtigungen, Leerlauf erkennen
+└── Oberfläche in React + TypeScript
+    ├── Menüleiste  laufender Timer, schneller Projektwechsel
+    └── Fenster     Projekte · Zeiten · Auswertung · Agents · Einstellungen
 ```
 
-- `controller.lua`, `state.lua`, `store.lua`: **reines Lua ohne `hs.*`**, damit sie mit `busted` getestet werden können. Nur `device.lua` und `menu.lua` sprechen mit Hammerspoon.
-- Daten in `~/Library/Application Support/Leitstand/` als JSON (Projekte, Tastenbelegung, Zeitbuchungen pro Tag). Lesbar, leicht zu sichern, keine Datenbank nötig.
-- Ort im Repo: `companion/hammerspoon/`, Tests in `companion/hammerspoon/spec/`.
+- **`engine` ohne Ein- und Ausgabe:** bekommt Events und die Uhrzeit, liefert den nächsten `state`. Damit lässt sich die Bedienung ohne Gerät testen, wie die Firmware. Die Logik des Spielprogramms zieht hierhin um.
+- **Daten** in `~/Library/Application Support/Leitstand/leitstand.sqlite`, ein Backup ist eine Datei.
+- **Hooks:** Claude Code ruft bei „arbeitet“, „braucht etwas“, „fertig“ und vor kritischen Aktionen einen kleinen Befehl auf, der an den lokalen Empfang schickt. Nur von 127.0.0.1, mit einem Token aus den Einstellungen.
+- **Ort im Repo:** `companion/` (Tauri-Projekt), Tests für `engine` und `store` in der CI.
 
-## Projekte anlegen
+**Fenster:**
 
-Über das Menüleisten-Symbol: „Neues Projekt…“ fragt Name und Farbe ab, „Taste zuordnen“ legt es auf eine der belegbaren Tasten. Später zusätzlich „Aus OpenProject übernehmen“. Die JSON-Datei darf man auch von Hand bearbeiten.
-
-## Quellen
-
-Projekte und Agent-Zustände kommen aus austauschbaren Quellen mit derselben Schnittstelle (`list()`, `onChange()`):
-
-| Quelle | Wann | Was |
-|---|---|---|
-| **lokal** | C1 | Projekte aus der JSON-Datei |
-| **Claude Code** | C3 | Agent-Zustände über die [Hooks von Claude Code](https://docs.claude.com/en/docs/claude-code/hooks) (z. B. „wartet auf Eingabe“, „fertig“), die einen Befehl an Hammerspoon schicken (`hs -c …`) |
-| **OpenProject** | C4 | Projekte und Arbeitspakete lesen, erfasste Zeit als Zeitbuchung zurückschreiben (API v3, `time_entries`) |
+- **Projekte:** anlegen, Farbe, die 6 Tasten belegen, archivieren
+- **Zeiten:** ein Tag als Zeitleiste, Einträge verschieben, teilen, nachtragen
+- **Auswertung:** Heute, Woche, Monat pro Projekt, Export als CSV
+- **Agents:** Verlauf pro Projekt, was welcher Agent wann gemacht hat
+- **Einstellungen:** Gerät, Helligkeit und Ton, Claude-Code-Hooks einrichten, später OpenProject
 
 ## Meilensteine
 
-- [ ] **C1: Verbindung und Hauptansicht.** Port finden, Neuverbinden, lokale Projekte, Timer, `main` mit laufender Zeit. *Abnahme:* Gerät einstecken, nach 2 s erscheint die Hauptansicht; ausstecken und wieder einstecken geht ohne Neustart
-- [ ] **C2: Bedienung.** Drehrad (`preview`, `overview`), Projekttasten, Pause, Modellwahl, Menüleiste mit Projekte anlegen. *Abnahme:* alle Zeilen aus FIRMWARE.md, Abschnitt 8 am Gerät
-- [ ] **C3: Agents.** Claude-Code-Hooks, Agent-Tasten, `insights`, Ton bei „wartet“
-- [ ] **C4: OpenProject.** Projekte übernehmen, Zeiten zurückschreiben
-- [ ] **C5: Kritische Freigaben.** Sicherheitsschlüssel, `critical`, SSH-Fenster
+- [ ] **C1: Kern, Gerät, Projekte, Timer.** SQLite, Verbindung mit Neuverbinden, Bedienung am Rad wie im Spielprogramm. *Abnahme:* ersetzt das Spielprogramm im Alltag, ausstecken und einstecken ohne Neustart
+- [ ] **C2: Fenster für Projekte und Zeiten.** Anlegen, Tasten belegen, Einträge korrigieren und nachtragen
+- [ ] **C3: Leerlauf.** Nach 10 Minuten ohne Eingabe am Mac fragt die App beim Zurückkommen, ob die Zeit zählt
+- [ ] **C4: Agents.** Claude-Code-Hooks, Agent-Tasten, Verlauf, `insights`
+- [ ] **C5: Auswertung und Export**
+- [ ] **C6: OpenProject.** Projekte übernehmen, Zeiten als Zeitbuchung zurückschreiben ([API v3, Time entries](https://www.openproject.org/docs/api/endpoints/time_entries))
+- [ ] **C7: Kritische Freigaben.** Sicherheitsschlüssel, `critical`, SSH-Fenster
+
+Bewusst nicht: eigenes Konto oder eigene Cloud, Diagramme vor einer zuverlässigen Erfassung.
 
 ## Offen
 
-- **Neues Tastenlayout** (siehe unten): Bedienung am 25.11.2026 festgelegt, Umsetzung in Firmware und Protokoll vor C2
 - **Modell wechseln aus VS Code heraus:** prüfen, welcher Weg trägt (siehe „Modell-Taste und Claude Code“)
-- Welcher Sicherheitsschlüssel und wie Hammerspoon die Berührung prüft (C5)
+- Welcher Sicherheitsschlüssel und wie die App die Berührung prüft (C7)
 - OpenProject: welche Instanz, Zugang per API-Token
 
-## Neues Tastenlayout (Entwurf)
+## Tastenlayout
 
 Statt 6 Slots + ✓ ✗ ✎ MODE (10 Tasten) künftig **14 Tasten**:
 
@@ -113,7 +116,7 @@ Das Gerät und der Companion wählen nur aus. Ob die Wahl im laufenden Claude Co
 | Weg | Wirkt auf | Bewertung |
 |---|---|---|
 | `model` in den Claude-Code-Einstellungen setzen | neue Sitzungen | sauber, aber nicht für die laufende Sitzung |
-| `/model …` per Hammerspoon ins Eingabefeld tippen | laufende Sitzung im Vordergrund | funktioniert, ist aber empfindlich (Fokus, Fenster, Tippen während der Eingabe) |
+| `/model …` per App ins Eingabefeld tippen | laufende Sitzung im Vordergrund | funktioniert, ist aber empfindlich (Fokus, Fenster, Tippen während der Eingabe) |
 | nur anzeigen und erinnern | nichts | Notlösung |
 
 Vorschlag: Einstellungen für neue Sitzungen als Standard, Tippen in die laufende Sitzung als Zusatz nach Bestätigung am Gerät. Vor C3 am echten VS Code prüfen.

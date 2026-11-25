@@ -17,6 +17,6 @@ Ein Meilenstein nach dem anderen. Jeder endet mit einem Commit und einem Häkche
 
 ## Danach
 
-- [ ] Companion in Hammerspoon (`companion/hammerspoon/`), Vorschlag und Meilensteine C1 bis C5 in [COMPANION.md](COMPANION.md)
+- [ ] Mac-App mit Tauri (`companion/`), Plan und Meilensteine C1 bis C7 in [COMPANION.md](COMPANION.md)
 - [x] Neues Tastenlayout (4 Agents, 6 belegbar, 4 unten): Protokoll 2 und Firmware 0.3.0. Am Gerät noch nicht verdrahtet
 - [ ] Gehäuse und Verdrahtungsplan

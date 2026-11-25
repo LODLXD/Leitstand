@@ -26,14 +26,14 @@ flowchart LR
     FW[Firmware ESP32-S3]
   end
   subgraph Mac
-    HS[Companion Hammerspoon]
+    HS[Mac-App Tauri]
   end
   FW -- Events: Tasten, Rad --> HS
   HS -- state, beep, brightness --> FW
 ```
 
 - **Firmware** (`firmware/`): Eingaben melden, anzeigen, LEDs, Töne. Keine Logik. Details in [FIRMWARE.md](FIRMWARE.md).
-- **Companion** (`companion/hammerspoon/`, kommt nach der Firmware): Projekte, Zeiten, Agents, was ein Tastendruck bedeutet. Vorgabe für das Drehrad in FIRMWARE.md, Abschnitt 8.
+- **Mac-App** (`companion/`, Tauri, kommt nach der Firmware): Projekte, Zeiten, Agents, was ein Tastendruck bedeutet. Vorgabe für das Drehrad in FIRMWARE.md, Abschnitt 8.
 - **Protokoll** dazwischen: [PROTOCOL.md](PROTOCOL.md).
 
 ## Offen
