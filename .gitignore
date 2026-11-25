@@ -5,6 +5,10 @@ __pycache__/
 *.py[cod]
 build/
 release-notes.md
+node_modules/
+companion/dist/
+companion/target/
+companion/src-tauri/gen/
 
 # Umgebung und Geheimnisse
 .env

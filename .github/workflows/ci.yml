@@ -66,3 +66,38 @@ jobs:
           name: leitstand-firmware
           path: firmware/.pio/build/leitstand/firmware.bin
           retention-days: 14
+
+  companion:
+    name: Mac app core and UI
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: companion
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            companion/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('companion/Cargo.lock') }}
+      # Only the core: it holds all logic and needs no window system. The
+      # Tauri shell needs macOS libraries and is built on the Mac.
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
+      - name: Test core (no device, no window)
+        run: cargo test -p leitstand-core --locked
+      - name: Lint core
+        run: cargo clippy -p leitstand-core --locked -- -D warnings
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: companion/package-lock.json
+      - name: Install UI dependencies
+        run: npm ci
+      - name: Typecheck and build UI
+        run: npm run build
