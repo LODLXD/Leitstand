@@ -2,6 +2,16 @@
 
 Kurz und datiert. Neue Einträge oben. Wer eine Entscheidung ändert, schreibt einen neuen Eintrag und verweist auf den alten.
 
+## 2026-11-25: Neues Tastenlayout (Protokoll 2, Firmware 0.3.0)
+
+Aus den Entscheidungen in [COMPANION.md](COMPANION.md) (25.11.2026).
+
+- **14 Tasten statt 10:** 4 Agents, 6 belegbar, 4 unten (Bestätigen, Abbrechen, Pausieren, Modell). ✎ Korrektur entfällt.
+- **Tasten mit Namen** (`"key":"agent","n":2`) statt Nummern. Die Zuordnung zu Pins steht nur in `config::KEYS`.
+- **Bestehende Verdrahtung bleibt gültig.** Slots 13 bis 18, Bestätigen 21, Abbrechen 39 (vorher ✗), Pausieren 40 (vorher ✎), Modell 41 (vorher MODE). Agents an 10, 11, 12, 42 aus der Reserve. Die 4 Agent-LEDs hängen am Ende der Kette (24 bis 27). **Annahme**, am Gerät noch nicht verdrahtet: Wer anders verdrahtet, ändert nur `config.h`.
+- **`agents` und `slots` als `{"color","mode"}`.** Das Gerät kennt keine Agent-Zustände mehr, nur Farbe und Modus (`off`, `dim`, `on`, `pulse`, `blink`). Was ein Zustand bedeutet, entscheidet der Mac. Die alten Zustandsnamen (`"working"` usw.) gelten als ungültig und bleiben aus.
+- **Strom:** 28 LEDs bei Weiß und 20 % ziehen etwa 340 mA, unter dem Limit von 400 mA.
+
 ## 2026-11-24: Erster Test am Gerät
 
 - **Ausrichtung `0`.** Mit `1` (Annahme aus FIRMWARE.md) stand das Bild hochkant und war rechts abgeschnitten, weil Marlin das Panel genau damit hochkant betreibt. Das Panel ist von Haus aus quer, `0` passt. `2` wäre quer und um 180° gedreht.

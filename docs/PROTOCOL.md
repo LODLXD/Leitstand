@@ -2,7 +2,7 @@
 
 Der Leitstand hängt per **nativem USB (USB-CDC)** am Mac. Beide Seiten schicken **eine JSON-Nachricht pro Zeile**, abgeschlossen mit `\n`, UTF-8. Die Baudrate spielt bei USB-CDC keine Rolle, Monitor und Werkzeuge nutzen trotzdem `115200`.
 
-Protokollversion: **1** (steht im `hello`). Bei einer inkompatiblen Änderung wird sie hochgezählt, Firmware und Companion werden zusammen angepasst.
+Protokollversion: **2** (steht im `hello`, seit Firmware 0.3.0; Version 1 hatte 10 Tasten mit Nummern). Bei einer inkompatiblen Änderung wird sie hochgezählt, Firmware und Companion werden zusammen angepasst.
 
 ## Grundregeln
 
@@ -18,23 +18,26 @@ Protokollversion: **1** (steht im `hello`). Bei einer inkompatiblen Änderung wi
 
 | Nachricht | Wann |
 |---|---|
-| `{"evt":"hello","fw":"0.1.0","proto":1,"display":"dwin480x272"}` | nach dem Start und nach dem Wiedereinstecken von USB |
-| `{"evt":"key","id":3,"press":"short"}` | Taste losgelassen, vorher kürzer als 500 ms gedrückt |
-| `{"evt":"key","id":3,"press":"long"}` | Taste erreicht 500 ms (nur einmal pro Druck) |
+| `{"evt":"hello","fw":"0.3.0","proto":2,"display":"dwin480x272"}` | nach dem Start und nach dem Wiedereinstecken von USB |
+| `{"evt":"key","key":"agent","n":2,"press":"short"}` | Taste losgelassen, vorher kürzer als 500 ms gedrückt |
+| `{"evt":"key","key":"confirm","press":"long"}` | Taste erreicht 500 ms (nur einmal pro Druck) |
 | `{"evt":"knob","delta":1}` | eine Rastung, im Uhrzeigersinn `+1`, dagegen `-1` |
 | `{"evt":"knob","press":"short"}` / `"long"` | Drucktaster am Drehrad, gleiche Regeln wie Tasten |
 
-**Tasten-IDs:**
+**Tasten:** 14 Stück, benannt statt nummeriert. So bleibt das Protokoll gleich, wenn sich die Verdrahtung ändert.
 
-| ID | Taste |
-|---|---|
-| 1 bis 6 | Slot 1 bis 6 |
-| 7 | ✓ Bestätigen |
-| 8 | ✗ Ablehnen |
-| 9 | ✎ Korrektur |
-| 10 | MODE |
+| `key` | `n` | Taste |
+|---|---|---|
+| `agent` | 1 bis 4 | Agent-Tasten |
+| `slot` | 1 bis 6 | belegbare Tasten, immer für das aktive Projekt |
+| `confirm` | (fehlt) | Bestätigen |
+| `cancel` | (fehlt) | Abbrechen |
+| `pause` | (fehlt) | Pausieren |
+| `model` | (fehlt) | Modell auswählen |
 
-**Ausnahme `critical`:** Solange diese Ansicht angezeigt wird, sendet die Firmware **nur** `key` mit `id` 8 (✗). Drehrad, ENT, ✓ und alle anderen Tasten erzeugen dort kein Event. Der Mac ignoriert sie trotzdem zusätzlich, siehe [SECURITY.md](SECURITY.md). Beim Wechsel in `critical` piept die Firmware selbst einmal `long`.
+Was ein Druck bedeutet, entscheidet der Mac. Die Vorgabe dazu steht in [COMPANION.md](COMPANION.md).
+
+**Ausnahme `critical`:** Solange diese Ansicht angezeigt wird, sendet die Firmware **nur** `key` mit `"key":"cancel"`. Drehrad, ENT, Bestätigen und alle anderen Tasten erzeugen dort kein Event. Der Mac ignoriert sie trotzdem zusätzlich, siehe [SECURITY.md](SECURITY.md). Beim Wechsel in `critical` piept die Firmware selbst einmal `long`.
 
 ## Mac → Gerät (Kommandos)
 
@@ -52,7 +55,9 @@ Beschreibt vollständig, was das Gerät gerade zeigt.
  ],
  "footer":"Agent 1 wartet auf dich",
  "ring":{"color":"#22c55e","mode":"solid"},
- "slots":["waiting","working","open","open","idle","idle"],
+ "agents":[{"color":"#3b82f6","mode":"pulse"},{"color":"#a855f7","mode":"on"},
+           {"color":"#f97316","mode":"dim"},{"color":"#ec4899","mode":"off"}],
+ "slots":[{"color":"#22c55e","mode":"on"},{"color":"#22c55e","mode":"dim"}],
  "fkeys":"on",
  "dock":"present",
  "window":{"label":"SSH Pi","remaining":"12 min"}}
@@ -71,10 +76,24 @@ Beschreibt vollständig, was das Gerät gerade zeigt.
 | `footer` | Text |
 | `ring.color` | `#rrggbb` |
 | `ring.mode` | `solid`, `pulse`, `flash`, `off` |
-| `slots[]` | 6 Einträge: `working`, `waiting`, `done`, `open`, `error`, `idle` |
-| `fkeys` | `on`, `off` |
+| `agents[]` | bis zu 4 Einträge `{"color","mode"}`, LEDs der Agent-Tasten |
+| `slots[]` | bis zu 6 Einträge `{"color","mode"}`, LEDs der belegbaren Tasten |
+| `…mode` | `off`, `dim` (40 %), `on`, `pulse` (Sinus 1,5 s), `blink` (an/aus, 0,5 s) |
+| `fkeys` | `on`, `off`: die 4 Tasten unten in festen Farben gedimmt (Bestätigen Grün, Abbrechen Rot, Pausieren Gelb, Modell Blau) |
 | `dock` | `empty` (aus), `present` (weiß gedimmt), `touch` (lila pulsierend), `window` (türkis dauerhaft: SSH-Freigabe-Fenster offen) |
 | `window` | optional: `{"label":"SSH Pi","remaining":"12 min"}`, rechts im Footer in Türkis. Fehlt das Feld, wird der Bereich geleert |
+
+Fehlende Einträge in `agents` und `slots` bleiben aus, ebenso Einträge ohne gültige Farbe. Die Firmware weiß nicht, was ein Agent oder ein Slot ist: Farbe und Modus bestimmt der Mac. Vorgabe für den Companion:
+
+| Agent | `mode` |
+|---|---|
+| nicht vorhanden | `off` |
+| nichts zu tun, fertig | `dim` |
+| arbeitet | `on` |
+| braucht mich | `pulse` |
+| Fehler | `blink` |
+
+Die Farbe ist die feste Farbe des Agents und ändert sich mit dem Zustand nicht. Bei den Slots: das aktive Element `on`, die übrigen `dim`, jeweils in der Projektfarbe.
 
 Wie die Ansichten aussehen, steht in [FIRMWARE.md](FIRMWARE.md), Abschnitt 7, die LED-Zuordnung in Abschnitt 9.
 

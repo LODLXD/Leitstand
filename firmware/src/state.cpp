@@ -11,7 +11,8 @@ void resetState(State& state) {
     line.bar = -1;
   }
   state.ringMode = RingMode::Off;
-  for (SlotState& slot : state.slots) slot = SlotState::Idle;
+  for (Light& light : state.slots) light = {0, LightMode::Off};
+  for (Light& light : state.agents) light = {0, LightMode::Off};
   state.fkeys = false;
   state.dock = Dock::Empty;
 }

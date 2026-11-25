@@ -8,6 +8,8 @@ namespace {
 
 constexpr uint32_t kFlashMs = 300;
 constexpr uint32_t kPulsePeriodMs = 1500;
+// "blink": hard on/off, faster than a pulse, for errors
+constexpr uint32_t kBlinkPeriodMs = 500;
 // "Dimmed" LEDs (function keys, dock present) at 40 % of the allowed level
 constexpr uint8_t kDimPercent = 40;
 // Offline: ring at 5 % white, independent of the brightness setting
@@ -15,7 +17,6 @@ constexpr uint8_t kOfflineLevel = 13;
 
 constexpr uint32_t kWhite = 0xFFFFFF;
 constexpr uint32_t kBlue = 0x3B82F6;
-constexpr uint32_t kOrange = 0xF59E0B;
 constexpr uint32_t kGreen = 0x22C55E;
 constexpr uint32_t kRed = 0xEF4444;
 constexpr uint32_t kYellow = 0xEAB308;
@@ -40,14 +41,13 @@ uint16_t pulseLevel(uint8_t scale, uint32_t now) {
   return static_cast<uint16_t>(scale * (0.15f + 0.85f * pulse(now)));
 }
 
-uint32_t slotColor(SlotState slot) {
-  switch (slot) {
-    case SlotState::Working: return kBlue;
-    case SlotState::Waiting: return kOrange;
-    case SlotState::Done:
-    case SlotState::Open: return kGreen;
-    case SlotState::Error: return kRed;
-    default: return 0;
+Rgb lightColor(const Light& light, uint8_t scale, uint32_t now) {
+  switch (light.mode) {
+    case LightMode::Dim: return scaled(light.color, scale * kDimPercent / 100);
+    case LightMode::On: return scaled(light.color, scale);
+    case LightMode::Pulse: return scaled(light.color, pulseLevel(scale, now));
+    case LightMode::Blink: return (now % kBlinkPeriodMs) < kBlinkPeriodMs / 2 ? scaled(light.color, scale) : Rgb{0, 0, 0};
+    default: return {0, 0, 0};
   }
 }
 
@@ -69,6 +69,7 @@ void Animator::apply(const State& state, uint32_t now) {
     lastWasFlash_ = false;
   }
   for (size_t i = 0; i < kSlotCount; ++i) slots_[i] = state.slots[i];
+  for (size_t i = 0; i < kAgentCount; ++i) agents_[i] = state.agents[i];
   fkeys_ = state.fkeys;
   dock_ = state.dock;
   hasState_ = true;
@@ -103,10 +104,11 @@ void Animator::compute(uint32_t now, Rgb out[config::LED_COUNT]) const {
   }
   for (uint8_t i = 0; i < 12; ++i) out[config::LED_RING_FIRST + i] = ring;
 
-  // Slots
-  for (uint8_t i = 0; i < kSlotCount; ++i) out[config::LED_SLOT_FIRST + i] = scaled(slotColor(slots_[i]), scale_);
+  // Slots and agents: colour and mode come from the Mac
+  for (uint8_t i = 0; i < kSlotCount; ++i) out[config::LED_SLOT_FIRST + i] = lightColor(slots_[i], scale_, now);
+  for (uint8_t i = 0; i < kAgentCount; ++i) out[config::LED_AGENT_FIRST + i] = lightColor(agents_[i], scale_, now);
 
-  // Function keys: confirm, reject, correct, MODE
+  // Bottom keys: confirm, cancel, pause, model
   if (fkeys_) {
     const uint16_t dim = scale_ * kDimPercent / 100;
     const uint32_t colors[] = {kGreen, kRed, kYellow, kBlue};

@@ -39,7 +39,8 @@ void test_brightness_is_capped_at_20_percent() {
   leds::Animator a;
   a.setBrightnessPercent(100);
   a.apply(stateFrom("{\"cmd\":\"state\",\"ring\":{\"color\":\"#ffffff\",\"mode\":\"pulse\"},"
-                    "\"slots\":[\"working\",\"waiting\",\"done\",\"open\",\"error\",\"idle\"],"
+                    "\"slots\":[{\"color\":\"#ffffff\",\"mode\":\"on\"},{\"color\":\"#ffffff\",\"mode\":\"blink\"}],"
+                    "\"agents\":[{\"color\":\"#ffffff\",\"mode\":\"pulse\"},{\"color\":\"#ffffff\",\"mode\":\"on\"}],"
                     "\"fkeys\":\"on\",\"dock\":\"touch\"}"),
           0);
   for (uint32_t t = 0; t < 1500; t += 50) {
@@ -57,16 +58,38 @@ void test_brightness_is_capped_at_20_percent() {
   expectRgb(51, 51, 51, at(a, 0, 11));
 }
 
-void test_slot_colors() {
+void test_light_modes_for_slots() {
   leds::Animator a;
-  a.apply(stateFrom("{\"cmd\":\"state\",\"slots\":[\"working\",\"waiting\",\"done\",\"open\",\"error\",\"idle\"]}"),
+  a.apply(stateFrom("{\"cmd\":\"state\",\"slots\":["
+                    "{\"color\":\"#ffffff\",\"mode\":\"on\"},{\"color\":\"#ffffff\",\"mode\":\"dim\"},"
+                    "{\"color\":\"#ffffff\",\"mode\":\"pulse\"},{\"color\":\"#ffffff\",\"mode\":\"blink\"},"
+                    "{\"color\":\"#ffffff\",\"mode\":\"off\"}]}"),
           0);
-  expectRgb(0x3B * 51 / 255, 0x82 * 51 / 255, 0xF6 * 51 / 255, at(a, 0, 12));  // blue
-  expectRgb(0xF5 * 51 / 255, 0x9E * 51 / 255, 0x0B * 51 / 255, at(a, 0, 13));  // orange
-  expectRgb(0x22 * 51 / 255, 0xC5 * 51 / 255, 0x5E * 51 / 255, at(a, 0, 14));  // green
-  expectRgb(0x22 * 51 / 255, 0xC5 * 51 / 255, 0x5E * 51 / 255, at(a, 0, 15));  // green
-  expectRgb(0xEF * 51 / 255, 0x44 * 51 / 255, 0x44 * 51 / 255, at(a, 0, 16));  // red
-  expectRgb(0, 0, 0, at(a, 0, 17));
+  expectRgb(51, 51, 51, at(a, 0, 12));  // on: full allowed level
+  expectRgb(20, 20, 20, at(a, 0, 13));  // dim: 40 %
+  // pulse: dim at the start of the period, bright in the middle
+  TEST_ASSERT_LESS_THAN(at(a, 750, 14).r, at(a, 0, 14).r);
+  // blink: on for the first half of 500 ms, then off
+  expectRgb(51, 51, 51, at(a, 0, 15));
+  expectRgb(51, 51, 51, at(a, 249, 15));
+  expectRgb(0, 0, 0, at(a, 250, 15));
+  expectRgb(51, 51, 51, at(a, 500, 15));
+  expectRgb(0, 0, 0, at(a, 0, 16));  // off
+  expectRgb(0, 0, 0, at(a, 0, 17));  // missing
+}
+
+void test_agent_leds_use_their_colour() {
+  leds::Animator a;
+  a.apply(stateFrom("{\"cmd\":\"state\",\"agents\":["
+                    "{\"color\":\"#ff0000\",\"mode\":\"on\"},{\"color\":\"#00ff00\",\"mode\":\"on\"},"
+                    "{\"color\":\"#0000ff\",\"mode\":\"dim\"}]}"),
+          0);
+  expectRgb(51, 0, 0, at(a, 0, config::LED_AGENT_FIRST));
+  expectRgb(0, 51, 0, at(a, 0, config::LED_AGENT_FIRST + 1));
+  expectRgb(0, 0, 20, at(a, 0, config::LED_AGENT_FIRST + 2));
+  expectRgb(0, 0, 0, at(a, 0, config::LED_AGENT_FIRST + 3));
+  // Agents do not touch the slot LEDs
+  expectRgb(0, 0, 0, at(a, 0, config::LED_SLOT_FIRST));
 }
 
 void test_dock_states() {
@@ -97,14 +120,16 @@ void test_flash_returns_to_previous_ring() {
 void test_offline_dims_ring_and_hides_the_rest() {
   leds::Animator a;
   a.apply(stateFrom("{\"cmd\":\"state\",\"ring\":{\"color\":\"#22c55e\",\"mode\":\"solid\"},"
-                    "\"slots\":[\"waiting\"],\"dock\":\"present\"}"),
+                    "\"slots\":[{\"color\":\"#f59e0b\",\"mode\":\"on\"}],"
+                    "\"agents\":[{\"color\":\"#f59e0b\",\"mode\":\"on\"}],\"dock\":\"present\"}"),
           0);
   a.setOffline(true);
   expectRgb(13, 13, 13, at(a, 0, 0));
   expectRgb(0, 0, 0, at(a, 0, 12));
   expectRgb(0, 0, 0, at(a, 0, 22));
+  expectRgb(0, 0, 0, at(a, 0, config::LED_AGENT_FIRST));
   a.setOffline(false);
-  expectRgb(0xF5 * 51 / 255, 0x9E * 51 / 255, 0x0B * 51 / 255, at(a, 0, 12));  // slot 1 waiting again
+  expectRgb(0xF5 * 51 / 255, 0x9E * 51 / 255, 0x0B * 51 / 255, at(a, 0, 12));  // slot 1 back
 }
 
 void test_lower_brightness_setting() {
@@ -118,7 +143,8 @@ int main() {
   UNITY_BEGIN();
   RUN_TEST(test_all_dark_before_first_state);
   RUN_TEST(test_brightness_is_capped_at_20_percent);
-  RUN_TEST(test_slot_colors);
+  RUN_TEST(test_light_modes_for_slots);
+  RUN_TEST(test_agent_leds_use_their_colour);
   RUN_TEST(test_dock_states);
   RUN_TEST(test_flash_returns_to_previous_ring);
   RUN_TEST(test_offline_dims_ring_and_hides_the_rest);

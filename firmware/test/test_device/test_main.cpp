@@ -5,6 +5,7 @@
 void setUp() {}
 void tearDown() {}
 
+using config::KeyGroup;
 using protocol::Input;
 
 namespace {
@@ -76,13 +77,13 @@ void test_input_filter_follows_the_shown_view() {
   Device device;
   device.begin(0);
   device.handleLine(kCritical, 0);
-  TEST_ASSERT_FALSE(device.eventAllowed(Input::Knob, 0));
-  TEST_ASSERT_FALSE(device.eventAllowed(Input::KnobPress, 0));
-  TEST_ASSERT_FALSE(device.eventAllowed(Input::Key, 7));
-  TEST_ASSERT_TRUE(device.eventAllowed(Input::Key, 8));
+  TEST_ASSERT_FALSE(device.eventAllowed(Input::Knob, KeyGroup::Slot));
+  TEST_ASSERT_FALSE(device.eventAllowed(Input::KnobPress, KeyGroup::Slot));
+  TEST_ASSERT_FALSE(device.eventAllowed(Input::Key, KeyGroup::Confirm));
+  TEST_ASSERT_TRUE(device.eventAllowed(Input::Key, KeyGroup::Cancel));
   device.handleLine(kMain, 100);
-  TEST_ASSERT_TRUE(device.eventAllowed(Input::Key, 7));
-  TEST_ASSERT_TRUE(device.eventAllowed(Input::Knob, 0));
+  TEST_ASSERT_TRUE(device.eventAllowed(Input::Key, KeyGroup::Confirm));
+  TEST_ASSERT_TRUE(device.eventAllowed(Input::Knob, KeyGroup::Slot));
 }
 
 void test_backlight_from_brightness() {

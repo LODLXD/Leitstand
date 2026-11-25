@@ -10,11 +10,14 @@
 enum class View : uint8_t { Boot, Offline, Main, Preview, Overview, Insights, Mode, Critical };
 enum class Style : uint8_t { Normal, Active, Alert, Muted };
 enum class RingMode : uint8_t { Off, Solid, Pulse, Flash };
-enum class SlotState : uint8_t { Idle, Working, Waiting, Done, Open, Error };
+// How a key LED shows its colour. The Mac picks colour and mode; the device
+// does not know what an agent or a slot means (docs/PROTOCOL.md).
+enum class LightMode : uint8_t { Off, Dim, On, Pulse, Blink };
 enum class Dock : uint8_t { Empty, Present, Touch, Window };
 
 constexpr size_t kMaxLines = 4;
 constexpr size_t kSlotCount = 6;
+constexpr size_t kAgentCount = 4;
 
 struct Line {
   char text[41];
@@ -24,6 +27,11 @@ struct Line {
   int8_t bar;  // 0..100, or -1 when the line has no bar
   bool hasColor;
   uint32_t color;
+};
+
+struct Light {
+  uint32_t color;
+  LightMode mode;
 };
 
 struct State {
@@ -39,7 +47,8 @@ struct State {
   char windowRemaining[13];
   uint32_t ringColor;
   RingMode ringMode;
-  SlotState slots[kSlotCount];
+  Light slots[kSlotCount];
+  Light agents[kAgentCount];
   bool fkeys;
   Dock dock;
 };

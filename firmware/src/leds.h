@@ -5,7 +5,7 @@
 #include "config.h"
 #include "state.h"
 
-// Colours of the 24 LEDs from the state (docs/FIRMWARE.md 9), including the
+// Colours of the 28 LEDs from the state (docs/FIRMWARE.md 9), including the
 // pulse and flash animations. Hardware independent: main.cpp only copies the
 // result into the WS2812B chain.
 
@@ -33,7 +33,8 @@ class Animator {
   bool lastWasFlash_ = false;
   uint32_t flashStart_ = 0;
   uint32_t flashColor_ = 0;
-  SlotState slots_[kSlotCount] = {};
+  Light slots_[kSlotCount] = {};
+  Light agents_[kAgentCount] = {};
   bool fkeys_ = false;
   Dock dock_ = Dock::Empty;
   bool offline_ = false;
