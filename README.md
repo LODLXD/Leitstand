@@ -18,7 +18,7 @@ Der Leitstand ist ein Bedienpult für den Schreibtisch, gebaut von Aaron und Noa
 |---|---|---|
 | ![Projektliste: SQL Datenbank angewählt, Kliqtape Branding läuft weiter](docs/screenshots/ansicht-preview.png) | ![Wochenübersicht mit Balken pro Projekt](docs/screenshots/ansicht-overview.png) | ![Kritische Freigabe mit lila Rahmen: git push origin main](docs/screenshots/ansicht-critical.png) |
 
-<sub>Vorschau aus der Firmware mit erfundenen Beispieldaten (`tools/preview.sh`), Schrift angenähert. Aktuelle Version: 0.2.0.</sub>
+<sub>Vorschau aus der Firmware mit erfundenen Beispieldaten (`tools/preview.sh`), Schrift angenähert. Aktuelle Version: 0.4.0.</sub>
 
 > [!NOTE]
 > **Stand 0.4.0:** Display, Drehrad und Drucktaster laufen am echten Gerät, mit geteilter Hauptansicht. Die Mac-App erfasst Zeiten und steuert das Gerät im Alltag. Tasten, LEDs und Piepser sind fertig und getestet, aber noch nicht angeschlossen, die Agents folgen. Siehe [Roadmap](docs/ROADMAP.md).

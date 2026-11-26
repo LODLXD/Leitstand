@@ -17,7 +17,7 @@ const char* convert(const char* in, size_t size = sizeof(buffer)) {
 }  // namespace
 
 void test_plain_ascii_is_unchanged() {
-  TEST_ASSERT_EQUAL_STRING("REWE-Report 0:55h", convert("REWE-Report 0:55h"));
+  TEST_ASSERT_EQUAL_STRING("Website-Relaunch 0:55h", convert("Website-Relaunch 0:55h"));
 }
 
 void test_umlauts_and_sharp_s() {

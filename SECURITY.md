@@ -8,8 +8,7 @@ Nur der aktuelle Stand auf `main` bekommt Korrekturen.
 
 Bitte **nicht** als öffentliches Issue.
 
-- Solange das Repo privat ist: direkt an Aaron oder Noah wenden.
-- Sobald es öffentlich ist: vertraulich über **Security → Report a vulnerability** in diesem Repo.
+Vertraulich über **Security → Report a vulnerability** in diesem Repo ([direkt zum Formular](https://github.com/LODLXD/Leitstand/security/advisories/new)).
 
 Hilfreich sind: Firmware-Version (steht im `hello`), welcher Teil betroffen ist, Schritte zum Nachstellen und was ein Angreifer damit erreichen könnte.
 
