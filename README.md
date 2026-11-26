@@ -61,14 +61,15 @@ Das ganze Protokoll steht in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 
 ![Mac-App, Ansicht Heute: laufendes Projekt mit großer Uhr, Zeitstrahl des Tages und Liste der Projekte](docs/screenshots/app-heute.png)
 
-| Kalender | Projekte | Einstellungen |
+| Kalender | Statistik | Projekte |
 |---|---|---|
-| ![Monat mit Stunden pro Tag, darunter der Tag als Zeitstrahl](docs/screenshots/app-kalender.png) | ![Name, Farbe, Ordner und die sechs Tasten eines Projekts](docs/screenshots/app-projekte.png) | ![Helligkeit, Töne, Modell und Datenordner](docs/screenshots/app-einstellungen.png) |
+| ![Monat mit Stunden pro Tag, darunter der Tag als Zeitstrahl](docs/screenshots/app-kalender.png) | ![Anteile der Projekte als Ring und Rangliste, darunter der Verlauf pro Tag](docs/screenshots/app-statistik.png) | ![Name, Farbe, Ordner und die sechs Tasten eines Projekts](docs/screenshots/app-projekte.png) |
 
 <sub>Screenshots mit erfundenen Demo-Daten. Version 0.1.0, noch nicht veröffentlicht.</sub>
 
 - **Zeiterfassung wie mit einem Buzzer:** Drehrad wählt das Projekt, Drücken startet und stoppt. Gerät, Fenster und Menüleiste zeigen dieselbe Zeit.
 - **Kalender** mit Monatsübersicht und Zeitstrahl von 0 bis 24 Uhr, Einträge nachtragen und korrigieren.
+- **Statistik** für Woche, Monat, Jahr, gesamt oder einen eigenen Zeitraum: Anteile pro Projekt als Ring und Rangliste, Verlauf pro Tag oder Monat. Archivierte Projekte zählen mit.
 - **Projekte** mit Farbe, Ordnern und sechs frei belegbaren Tasten: Ordner oder Adresse öffnen, Befehl ausführen, Dienst ein- und ausschalten, Status prüfen (z. B. CI).
 - **Ehrliche Zeiten:** Schläft der Mac, stoppt der Timer beim Einschlafen und fragt danach. Ein Tag zählt bis 4 Uhr früh. Nach einem Absturz fehlen höchstens 5 Sekunden.
 - **Lokal:** eine SQLite-Datei auf dem Mac, kein Konto, keine Cloud, keine Schrift oder Daten aus dem Netz.
@@ -194,7 +195,7 @@ Die Version steht in `firmware/src/version.h` und oben in [CHANGELOG.md](CHANGEL
 ├── companion/          Mac-App (Tauri)
 │   ├── core/           Rust: engine, store, controller, Tasten, Zeiten (getestet)
 │   ├── src-tauri/      Rust: Menüleiste, USB, Prozesse für die Tasten
-│   ├── src/            React: Heute, Kalender, Projekte, Einstellungen
+│   ├── src/            React: Heute, Kalender, Statistik, Projekte, Einstellungen
 │   └── scripts/        Screenshots mit Demo-Daten
 ├── firmware/
 │   ├── platformio.ini

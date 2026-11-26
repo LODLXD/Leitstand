@@ -4,11 +4,13 @@ import Today from "./views/Today";
 import CalendarView from "./views/CalendarView";
 import Projects from "./views/Projects";
 import Settings from "./views/Settings";
+import Stats from "./views/Stats";
 
-type Tab = "today" | "calendar" | "projects" | "settings";
+type Tab = "today" | "calendar" | "stats" | "projects" | "settings";
 const TABS: { id: Tab; label: string }[] = [
   { id: "today", label: "Heute" },
   { id: "calendar", label: "Kalender" },
+  { id: "stats", label: "Statistik" },
   { id: "projects", label: "Projekte" },
   { id: "settings", label: "Einstellungen" },
 ];
@@ -98,6 +100,8 @@ export default function App() {
           <Today data={data} run={run} openProject={openProject} />
         ) : tab === "calendar" ? (
           <CalendarView data={data} run={run} />
+        ) : tab === "stats" ? (
+          <Stats />
         ) : tab === "projects" ? (
           <Projects key={focus ?? "projects"} data={data} run={run} focus={focus} />
         ) : (

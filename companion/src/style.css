@@ -195,3 +195,33 @@ span.block { display: block; }
 .range { display: flex; gap: 10px; align-items: center; }
 .range input { flex: 1; }
 .path { display: block; padding: 8px 10px; background: var(--hi); border-radius: 6px; overflow-wrap: anywhere; }
+
+/* --- statistics --- */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.period { min-height: 32px; display: flex; align-items: center; }
+.custom-range { display: flex; gap: 14px; flex-wrap: wrap; }
+.custom-range label { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); }
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; display: grid; gap: 2px; }
+.kpi strong { font-size: 20px; font-weight: 600; }
+.share { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 28px; align-items: center; }
+.donut { position: relative; margin: 0; width: 180px; height: 180px; }
+.donut circle { transition: stroke-width 0.15s, opacity 0.15s; cursor: default; }
+.donut-center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none; padding: 0 40px; }
+.donut-center strong { font-size: 18px; }
+.donut-center span { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ranking { width: 100%; border-collapse: collapse; }
+.ranking th, .ranking td { padding: 6px 0; text-align: left; font-weight: 400; }
+.ranking th { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 260px; }
+.ranking td.num { text-align: right; padding-left: 14px; width: 1%; }
+.rank-bar { width: 45%; padding-left: 14px !important; }
+.rank-bar span { display: block; height: 8px; border-radius: 0 4px 4px 0; min-width: 2px; }
+.history { display: grid; gap: 4px; }
+.history-max { font-size: 11px; }
+.history-cols { display: grid; gap: 2px; height: 150px; align-items: end; border-bottom: 1px solid var(--line); }
+.history-col { height: 100%; display: flex; align-items: flex-end; justify-content: center; }
+.history-col:hover { background: var(--hi); border-radius: 4px 4px 0 0; }
+.history-stack { width: min(100%, 24px); display: flex; flex-direction: column-reverse; gap: 2px; border-radius: 4px 4px 0 0; overflow: hidden; }
+.history-stack span { display: block; min-height: 2px; }
+.history-labels { display: grid; gap: 2px; font-size: 10px; color: var(--muted); text-align: center; }
+.history-labels span { overflow: hidden; white-space: nowrap; }

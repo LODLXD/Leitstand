@@ -32,6 +32,7 @@ shot() { # name, url suffix, extra chrome flags
 dark="--blink-settings=preferredColorScheme=0"
 shot app-heute "#today" "$dark"
 shot app-kalender "#calendar" "$dark"
+shot app-statistik "#stats" "$dark"
 shot app-projekte "&slot=5#projects" "$dark"
 shot app-einstellungen "#settings" "$dark"
 shot app-heute-hell "#today" "--blink-settings=preferredColorScheme=1"
