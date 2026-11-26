@@ -15,7 +15,7 @@ const at = (daysAgo: number, h: number, m = 0) => {
 const loaded = Date.now();
 const now = () => at(0, 15, 42) + Math.floor((Date.now() - loaded) / 1000);
 
-const archived: Project[] = [{ id: 5, name: "Bachelorarbeit", color: "#a855f7" }];
+const archived: Project[] = [{ id: 5, name: "Buch schreiben", color: "#a855f7" }];
 const projects: Project[] = [
   { id: 1, name: "Kliqtape Branding", color: "#22c55e" },
   { id: 2, name: "Libsignal", color: "#06b6d4" },

@@ -18,7 +18,7 @@ Der Leitstand ist ein Bedienpult für den Schreibtisch, gebaut von Aaron und Noa
 |---|---|---|
 | ![Projektliste: SQL Datenbank angewählt, Kliqtape Branding läuft weiter](docs/screenshots/ansicht-preview.png) | ![Wochenübersicht mit Balken pro Projekt](docs/screenshots/ansicht-overview.png) | ![Kritische Freigabe mit lila Rahmen: git push origin main](docs/screenshots/ansicht-critical.png) |
 
-<sub>Vorschau aus der Firmware mit erfundenen Beispieldaten (`tools/preview.sh`), Schrift angenähert. Aktuelle Version: 0.2.0.</sub>
+<sub>Vorschau aus der Firmware mit erfundenen Beispieldaten (`tools/preview.sh`), Schrift angenähert. Aktuelle Version: 0.4.0.</sub>
 
 > [!NOTE]
 > **Stand 0.4.0:** Display, Drehrad und Drucktaster laufen am echten Gerät, mit geteilter Hauptansicht. Die Mac-App erfasst Zeiten und steuert das Gerät im Alltag. Tasten, LEDs und Piepser sind fertig und getestet, aber noch nicht angeschlossen, die Agents folgen. Siehe [Roadmap](docs/ROADMAP.md).
@@ -84,7 +84,7 @@ Aufbau, Bauen und Signieren: [docs/COMPANION.md](docs/COMPANION.md).
 | Mikrocontroller | ESP32-S3-DevKitC-1 N16R8 (16 MB Flash, 8 MB PSRAM) |
 | Display | DWIN DMT48270C043_04WN aus dem Ender 3 V2, 4,3", 480 × 272, per UART |
 | Eingaben | Drehrad mit Drucktaster, 4 Agent-Tasten, 6 belegbare Tasten, Bestätigen, Abbrechen, Pausieren, Modell |
-| LEDs | 24 × WS2812B (Ring, Slots, Funktionstasten, Dock), max. 20 % Helligkeit |
+| LEDs | 28 × WS2812B (Ring, Slots, Funktionstasten, Dock, Agent-Tasten), max. 20 % Helligkeit |
 | Ton | Piepser auf der Display-Platine |
 | Verbindung | natives USB des S3 (Buchse "USB") |
 
@@ -109,7 +109,7 @@ flowchart LR
 
 | Modul | Aufgabe | Stand |
 |---|---|---|
-| `main.cpp` | einzige Stelle mit Hardware: USB, UART1, LED-Kette, Piepser | fertig, ungetestet am Gerät |
+| `main.cpp` | einzige Stelle mit Hardware: USB, UART1, LED-Kette, Piepser | fertig; USB, Display und Drehrad am Gerät geprüft |
 | `device` | was das Gerät selbst entscheidet: `boot`/`offline`, Piepser bei `critical`, Eingabefilter | fertig, getestet |
 | `protocol`, `line_reader`, `state` | JSON-Zeilen lesen und schreiben, zu lange Zeilen verwerfen | fertig, getestet |
 | `ui` | Ansichten aus Abschnitt 7, nur Änderungen neu zeichnen | fertig, getestet |
@@ -213,7 +213,8 @@ Die Version steht in `firmware/src/version.h` und oben in [CHANGELOG.md](CHANGEL
 
 ## Grenzen und Ideen
 
-- Am Gerät bisher nur mit Display getestet (Ausrichtung `0`, alle Ansichten). Tasten, LEDs und Piepser sind noch nicht angeschlossen, offen ist u. a., ob der Piepser aktiv oder passiv ist.
+- Am Gerät getestet sind Display (alle Ansichten), Drehrad und Drucktaster. Die 14 Tasten, LEDs und der Piepser sind noch nicht angeschlossen, offen ist u. a., ob der Piepser aktiv oder passiv ist.
+- Ein Gehäuse gibt es noch nicht. Ein früher Entwurf passte zu einer älteren Hardware (2"-Display, 10 Tasten) und wird für das 4,3"-Display neu gezeichnet.
 - Die Vorschau nähert die Display-Schrift nur an. Die echten Schriften liegen im Display.
 - Die Mac-App ist nur ad-hoc signiert. Zum Weitergeben braucht sie eine Developer ID und Notarisierung ([COMPANION.md](docs/COMPANION.md)).
 - Leerlauf ohne Ruhezustand erkennt die App noch nicht. Die Agents (Claude-Code-Hooks) fehlen noch.

@@ -18,6 +18,15 @@ companion/src-tauri/gen/
 *.key
 *.crt
 
+# Daten (die Mac-App speichert ausserhalb des Repos, das hier ist nur Schutz)
+data/
+backups/
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+*.p12
+
 # Logs und System
 *.log
 .DS_Store
