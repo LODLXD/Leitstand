@@ -58,7 +58,7 @@ Leitstand.app (Tauri)
     └── Fenster     Projekte · Zeiten · Auswertung · Agents · Einstellungen
 ```
 
-- **`engine` ohne Ein- und Ausgabe:** bekommt Events und die Uhrzeit, liefert den nächsten `state`. Damit lässt sich die Bedienung ohne Gerät testen, wie die Firmware. Die Logik des Spielprogramms zieht hierhin um.
+- **`engine` ohne Ein- und Ausgabe:** bekommt Events und die Uhrzeit, liefert den nächsten `state`. Damit lässt sich die Bedienung ohne Gerät testen, wie die Firmware. Die Logik des ersten Prototyps (ein kleines Python-Skript zum Ausprobieren, nicht im Repo) ist hierhin umgezogen.
 - **Daten** in `~/Library/Application Support/io.github.lodlxd.leitstand/leitstand.sqlite`, ein Backup ist eine Datei.
 - **Hooks:** Claude Code ruft bei „arbeitet“, „braucht etwas“, „fertig“ und vor kritischen Aktionen einen kleinen Befehl auf, der an den lokalen Empfang schickt. Nur von 127.0.0.1, mit einem Token aus den Einstellungen.
 - **Ort im Repo:** `companion/` (Tauri-Projekt), Tests für `engine` und `store` in der CI.
@@ -73,7 +73,7 @@ Leitstand.app (Tauri)
 
 ## Meilensteine
 
-- [x] **C1: Kern, Gerät, Projekte, Timer.** SQLite, Verbindung mit Neuverbinden, Bedienung am Rad wie im Spielprogramm. *Abnahme:* ersetzt das Spielprogramm im Alltag, ausstecken und einstecken ohne Neustart
+- [x] **C1: Kern, Gerät, Projekte, Timer.** SQLite, Verbindung mit Neuverbinden, Bedienung am Rad wie im Prototyp. *Abnahme:* ersetzt den Prototyp im Alltag, ausstecken und einstecken ohne Neustart
 - [x] **C2: Fenster für Projekte und Zeiten.** Anlegen, umbenennen, archivieren und zurückholen, Tasten belegen, Einträge korrigieren und nachtragen, Kalender mit Zeitstrahl
 - [ ] **C3: Leerlauf.** Nach 10 Minuten ohne Eingabe am Mac fragt die App beim Zurückkommen, ob die Zeit zählt
   - Schon da: Schläft der Mac, endet der Eintrag beim Einschlafen, und die App fragt nach dem Aufwachen (weiter, Pause mitzählen, gestoppt lassen). **Offen:** Leerlauf ohne Ruhezustand
