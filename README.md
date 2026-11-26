@@ -21,7 +21,7 @@ Der Leitstand ist ein Bedienpult für den Schreibtisch, gebaut von Aaron und Noa
 <sub>Vorschau aus der Firmware mit erfundenen Beispieldaten (`tools/preview.sh`), Schrift angenähert. Aktuelle Version: 0.4.0.</sub>
 
 > [!NOTE]
-> **Stand 0.4.0:** Display, Drehrad und Drucktaster laufen am echten Gerät, mit geteilter Hauptansicht. Die Mac-App erfasst Zeiten und steuert das Gerät im Alltag. Tasten, LEDs und Piepser sind fertig und getestet, aber noch nicht angeschlossen, die Agents folgen. Siehe [Roadmap](docs/ROADMAP.md).
+> **Stand 0.4.0:** Display, Drehrad und Drucktaster laufen am echten Gerät, mit geteilter Hauptansicht. Die Mac-App erfasst Zeiten und steuert das Gerät im Alltag. Alle 14 Tasten sind verdrahtet und am Gerät geprüft. LEDs und Piepser sind fertig und getestet, aber noch nicht angeschlossen, die Agents folgen. Siehe [Roadmap](docs/ROADMAP.md).
 
 ## Inhalt
 
@@ -116,7 +116,7 @@ flowchart LR
 | `dwin`, `canvas` | eigener Treiber für den T5UIC1-Befehlssatz | fertig, Byte-Folgen getestet |
 | `leds`, `beeper` | LED-Farben und Animationen, Tonmuster | fertig, getestet |
 | `color_util`, `text`, `config.h` | RGB565, Umlaute, Pins und Konstanten | fertig, getestet |
-| `input` | Tasten, Encoder, Entprellung, kurz/lang | fertig, getestet, Rad am Gerät geprüft |
+| `input` | Tasten, Encoder, Entprellung, kurz/lang | fertig, getestet, Rad und Tasten am Gerät geprüft |
 
 Auf dem Mac entscheidet `engine` (ohne Ein- und Ausgabe, wie die Firmware testbar), was das Gerät zeigt; `controller` verbindet sie mit der Datenbank und den Tasten, die App selbst schiebt nur Bytes und startet Prozesse.
 
@@ -213,7 +213,7 @@ Die Version steht in `firmware/src/version.h` und oben in [CHANGELOG.md](CHANGEL
 
 ## Grenzen und Ideen
 
-- Am Gerät getestet sind Display (alle Ansichten), Drehrad und Drucktaster. Die 14 Tasten, LEDs und der Piepser sind noch nicht angeschlossen, offen ist u. a., ob der Piepser aktiv oder passiv ist.
+- Am Gerät getestet sind Display (alle Ansichten), Drehrad, Drucktaster und die 14 Tasten. LEDs und Piepser sind noch nicht angeschlossen, offen ist u. a., ob der Piepser aktiv oder passiv ist.
 - Ein Gehäuse gibt es noch nicht. Ein früher Entwurf passte zu einer älteren Hardware (2"-Display, 10 Tasten) und wird für das 4,3"-Display neu gezeichnet.
 - Die Vorschau nähert die Display-Schrift nur an. Die echten Schriften liegen im Display.
 - Die Mac-App ist nur ad-hoc signiert. Zum Weitergeben braucht sie eine Developer ID und Notarisierung ([COMPANION.md](docs/COMPANION.md)).

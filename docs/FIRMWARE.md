@@ -71,6 +71,18 @@ Warum: Die Firmware soll man selten flashen müssen. Alles, was sich oft ändert
 
 Die ersten 10 Tasten behalten ihre Pins aus dem alten Layout, die Agent-Tasten kommen aus der Reserve. Die Zuordnung steht nur in `config::KEYS` (`firmware/src/config.h`).
 
+**Verdrahtung der Tasten** (am Gerät gebaut und geprüft, 26.11.2026). Anordnung von oben:
+
+```
+Agent 1  Agent 2 | Slot 1  Slot 2  Slot 3
+Agent 3  Agent 4 | Slot 4  Slot 5  Slot 6
+Bestätigen  Pausieren  Abbrechen  Modell
+```
+
+- Jede Taste hat einen eigenen Pin, keine Matrix. Das zweite Bein aller Tasten hängt an einer gemeinsamen Masse-Leitung, die an einen beliebigen G-Pin geht. Welches Bein an Masse kommt, ist egal; einheitlich das gleiche Bein hilft bei der Fehlersuche.
+- Keine Dioden, keine Widerstände: Die Firmware schaltet den Pull-up im Chip ein.
+- Prüfen: Mac-App beenden (sie belegt sonst die USB-Verbindung, und Slot-Tasten lösen echte Aktionen aus), dann `.venv/bin/pio device monitor` in `firmware/`. Jeder Druck ergibt genau eine Zeile, z. B. `{"evt":"key","key":"slot","n":1,"press":"short"}`, ab 0,5 s Halten `"press":"long"`.
+
 Display-Stecker: VCC an **5 V**, GND an GND. Die UART-Pegel des Displays sind 3,3 V, also direkt verbinden, ohne Pegelwandler. TX und RX über Kreuz: Display-TX an ESP-RX (GPIO 9), Display-RX an ESP-TX (GPIO 8).
 
 ```cpp

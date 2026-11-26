@@ -2,6 +2,12 @@
 
 Kurz und datiert. Neue Einträge oben. Wer eine Entscheidung ändert, schreibt einen neuen Eintrag und verweist auf den alten.
 
+## 2026-11-26: Tasten verdrahtet und geprüft
+
+- **Pins aus dem Eintrag vom 25.11. am Gerät bestätigt.** Alle 14 Tasten melden kurz und lang jeweils genau ein Event, `config.h` bleibt unverändert. Anordnung in [FIRMWARE.md](FIRMWARE.md), Abschnitt 3.
+- **Untere Reihe:** am Gerät liegen die Tasten in der Reihenfolge Bestätigen, Pausieren, Abbrechen, Modell. So gewollt und belassen.
+- **Direkter Anschluss statt Matrix.** Die Pins reichen für alles Geplante, es braucht keine Dioden, und ein Fehler betrifft immer nur eine Taste. Eine Matrix lohnt erst bei deutlich mehr Tasten oder wenn Pins knapp werden (frei sind noch 1 und 2).
+
 ## 2026-11-25: Mac-App mit Tauri statt Hammerspoon
 
 - Die App braucht eine richtige Oberfläche (Projekte, Zeiten korrigieren, Auswertung). Das ist in Hammerspoon mühsam. Tauri: Kern in Rust, Oberfläche in React und TypeScript wie Aarons PWAs, klein genug, um dauernd zu laufen.
