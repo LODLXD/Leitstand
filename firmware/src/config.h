@@ -50,18 +50,24 @@ constexpr KeyDef KEYS[KEY_COUNT] = {
 
 // WS2812B chain via 74AHCT125 level shifter and 330 ohm
 constexpr uint8_t PIN_LED_DATA = 47;
-// The dock and its 2 LEDs were dropped (docs/DECISIONS.md, 2026-11-29), the
-// agent LEDs moved up to close the gap. Nothing was wired yet.
 constexpr uint8_t LED_COUNT = 26;
-constexpr uint8_t LED_RING_FIRST = 0;    // 12 LEDs around the knob
-constexpr uint8_t LED_SLOT_FIRST = 12;   // slots 1..6
-constexpr uint8_t LED_FKEY_FIRST = 18;   // confirm, cancel, pause, model
-constexpr uint8_t LED_AGENT_FIRST = 22;  // agents 1..4
+// Position of every LED in the chain, as wired (checked on the device,
+// 2026-11-29). The chain snakes under the keys: A1 A2 P1 P2 P3, back P6 P5 P4,
+// A4 A3, then the bottom row left to right (confirm, pause, cancel, model).
+// The ring around the knob is not wired yet and goes at the end of the chain.
+// Only this table knows the wiring; the protocol names LEDs by key.
+constexpr uint8_t LED_AGENT[4] = {0, 1, 9, 8};          // agents 1..4
+constexpr uint8_t LED_SLOT[6] = {2, 3, 4, 7, 6, 5};     // slots 1..6
+constexpr uint8_t LED_FKEY[4] = {10, 12, 11, 13};       // confirm, cancel, pause, model
+constexpr uint8_t LED_RING_FIRST = 14;                  // 12 LEDs, 14..25
+constexpr uint8_t LED_RING_COUNT = 12;
 
-// Hard cap for LED brightness (20 % of 255) to stay within the USB power
-// budget, regardless of what the host asks for. 26 LEDs at full white and
-// this cap draw about 340 mA, below the 400 mA limit in main.cpp.
-constexpr uint8_t LED_MAX_BRIGHTNESS = 51;
+// Hard cap for LED brightness: 70 % of 255, chosen on the device with the
+// caps on (2026-11-29; 20 % was too dark). The host's "leds" percentage is
+// relative to this cap, so 100 % in the Mac app means 70 %. The 14 key LEDs
+// in their colours draw about 280 mA at the cap; with the ring or a lot of
+// white, FastLED's 400 mA limit in main.cpp dims everything evenly.
+constexpr uint8_t LED_MAX_BRIGHTNESS = 178;
 
 // Input timing
 constexpr uint32_t DEBOUNCE_MS = 20;

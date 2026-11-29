@@ -49,7 +49,7 @@ export default function Settings({ data, run }: { data: Overview; run: Run }) {
             </span>
           </div>
         )}
-        <p className="muted small">Die LEDs bleiben auch bei 100 % auf einem Fünftel der vollen Leistung begrenzt, damit USB reicht.</p>
+        <p className="muted small">100 % entsprechen 70 % der vollen LED-Leistung. Leuchten viele LEDs hell, dimmt das Gerät alle gleichmäßig, damit USB reicht.</p>
       </section>
 
       <section className="card">

@@ -75,7 +75,7 @@ pub struct Calendar {
 pub struct DeviceSettings {
     /// Display backlight, percent
     pub display: u8,
-    /// LEDs, percent (the firmware caps them at 20 % of full power anyway)
+    /// LEDs, percent of the firmware cap (100 % here is 70 % of full power)
     pub leds: u8,
     pub sound: bool,
 }

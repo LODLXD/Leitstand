@@ -168,8 +168,8 @@ void setup() {
   }
 
   FastLED.addLeds<WS2812B, config::PIN_LED_DATA, GRB>(pixels, config::LED_COUNT);
-  // Colours are already capped at 20 % (leds.cpp); this is a second limit on
-  // the current drawn from USB.
+  // Colours are already capped (config::LED_MAX_BRIGHTNESS); this is a second
+  // limit on the current drawn from USB and dims all LEDs evenly when hit.
   FastLED.setMaxPowerInVoltsAndMilliamps(5, 400);
   FastLED.clear(true);
 

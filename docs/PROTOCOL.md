@@ -102,7 +102,7 @@ Wie die Ansichten aussehen, steht in [FIRMWARE.md](FIRMWARE.md), Abschnitt 7, di
 | Nachricht | Wirkung |
 |---|---|
 | `{"cmd":"beep","pattern":"click"}` | Ton abspielen: `click`, `double`, `long` |
-| `{"cmd":"brightness","display":60,"leds":20}` | Helligkeit in Prozent. LEDs werden unabhängig davon **hart auf 20 %** begrenzt |
+| `{"cmd":"brightness","display":60,"leds":100}` | Helligkeit in Prozent. `leds` gilt relativ zur festen Obergrenze der Firmware: 100 % sind 70 % der vollen Leistung (seit 0.6.0, vorher absolut mit Grenze 20 %) |
 | `{"cmd":"sound","on":false}` | alle Töne aus, bis `on:true` oder Neustart |
 | `{"cmd":"ping"}` | hält die Verbindung wach, keine Antwort |
 
