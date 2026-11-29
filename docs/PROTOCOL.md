@@ -59,7 +59,6 @@ Beschreibt vollständig, was das Gerät gerade zeigt.
            {"color":"#f97316","mode":"dim"},{"color":"#ec4899","mode":"off"}],
  "slots":[{"color":"#22c55e","mode":"on"},{"color":"#22c55e","mode":"dim"}],
  "fkeys":"on",
- "dock":"present",
  "window":{"label":"SSH Pi","remaining":"12 min"}}
 ```
 
@@ -82,10 +81,9 @@ Beschreibt vollständig, was das Gerät gerade zeigt.
 | `slots[]` | bis zu 6 Einträge `{"color","mode"}`, LEDs der belegbaren Tasten |
 | `…mode` | `off`, `dim` (40 %), `on`, `pulse` (Sinus 1,5 s), `blink` (an/aus, 0,5 s) |
 | `fkeys` | `on`, `off`: die 4 Tasten unten in festen Farben gedimmt (Bestätigen Grün, Abbrechen Rot, Pausieren Gelb, Modell Blau) |
-| `dock` | `empty` (aus), `present` (weiß gedimmt), `touch` (lila pulsierend), `window` (türkis dauerhaft: SSH-Freigabe-Fenster offen) |
 | `window` | optional: `{"label":"SSH Pi","remaining":"12 min"}`, rechts im Footer in Türkis. Fehlt das Feld, wird der Bereich geleert |
 
-Fehlende Einträge in `agents` und `slots` bleiben aus, ebenso Einträge ohne gültige Farbe. Die Firmware weiß nicht, was ein Agent oder ein Slot ist: Farbe und Modus bestimmt der Mac. Vorgabe für den Companion:
+Das frühere Feld `dock` (bis Firmware 0.4.0) gibt es nicht mehr, die Firmware ignoriert es. Fehlende Einträge in `agents` und `slots` bleiben aus, ebenso Einträge ohne gültige Farbe. Die Firmware weiß nicht, was ein Agent oder ein Slot ist: Farbe und Modus bestimmt der Mac. Vorgabe für den Companion:
 
 | Agent | `mode` |
 |---|---|

@@ -2,6 +2,12 @@
 
 Kurz und datiert. Neue Einträge oben. Wer eine Entscheidung ändert, schreibt einen neuen Eintrag und verweist auf den alten.
 
+## 2026-11-29: Kein Dock, der Stick steckt am MacBook
+
+- **Der Sicherheitsschlüssel steckt an einer eigenen Buchse am MacBook**, nicht mehr in einem Dock am Leitstand. Der Kostenaufwand für das Dock (Mechanik, Platz im Gehäuse, zwei LEDs mit Verdrahtung) stand in keinem Verhältnis zu seiner Funktion: Der Stick war nie mit dem ESP verbunden, das Dock wäre nur eine Ablage mit Anzeige gewesen.
+- **Folgen:** Firmware 0.5.0 ohne Dock-LEDs und ohne Feld `dock`, 26 statt 28 LEDs. Die Agent-LEDs rücken auf 22 bis 25. Protokollversion bleibt 2, weil ein noch gesendetes `dock` einfach ignoriert wird.
+- **Am Ablauf ändert sich nichts:** Kritische Freigaben gehen weiterhin nur über den Stick, geprüft vom Mac. Das Gerät zeigt sie mit der Ansicht `critical` und dem Ton `long` an. Ersetzt den Teil zum Dock im Eintrag vom 24.11. (Sicherheitsschlüssel).
+
 ## 2026-11-26: Tasten verdrahtet und geprüft
 
 - **Pins aus dem Eintrag vom 25.11. am Gerät bestätigt.** Alle 14 Tasten melden kurz und lang jeweils genau ein Event, `config.h` bleibt unverändert. Anordnung in [FIRMWARE.md](FIRMWARE.md), Abschnitt 3.

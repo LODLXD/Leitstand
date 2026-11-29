@@ -13,7 +13,6 @@ enum class RingMode : uint8_t { Off, Solid, Pulse, Flash };
 // How a key LED shows its colour. The Mac picks colour and mode; the device
 // does not know what an agent or a slot means (docs/PROTOCOL.md).
 enum class LightMode : uint8_t { Off, Dim, On, Pulse, Blink };
-enum class Dock : uint8_t { Empty, Present, Touch, Window };
 
 constexpr size_t kMaxLines = 4;
 constexpr size_t kSlotCount = 6;
@@ -63,7 +62,6 @@ struct State {
   Light slots[kSlotCount];
   Light agents[kAgentCount];
   bool fkeys;
-  Dock dock;
 };
 
 // A state is a complete description: fields the Mac leaves out get these

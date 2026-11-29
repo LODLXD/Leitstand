@@ -6,9 +6,9 @@
 ![Arduino](https://img.shields.io/badge/Framework-Arduino-22C55E)
 ![Display](https://img.shields.io/badge/Display-DWIN_480%C3%97272-22C55E)
 ![Mac-App](https://img.shields.io/badge/Mac--App-Tauri_%C2%B7_Rust_%C2%B7_React-22C55E)
-![Tests](https://img.shields.io/badge/Tests-77_Firmware_%C2%B7_48_Mac--App-22C55E)
+![Tests](https://img.shields.io/badge/Tests-76_Firmware_%C2%B7_48_Mac--App-22C55E)
 
-> **In short (English):** A desk control panel for the Mac: an ESP32-S3 with a 4.3" DWIN display, a rotary knob, 14 mechanical keys and 28 LEDs. It shows the current project, its time and the state of up to four AI agents, and sends every key press to the Mac over USB. All logic lives in a small menu bar app (Tauri, Rust core, React UI) that tracks time per project, runs the project keys and keeps everything local. Documentation is in German.
+> **In short (English):** A desk control panel for the Mac: an ESP32-S3 with a 4.3" DWIN display, a rotary knob, 14 mechanical keys and 26 LEDs. It shows the current project, its time and the state of up to four AI agents, and sends every key press to the Mac over USB. All logic lives in a small menu bar app (Tauri, Rust core, React UI) that tracks time per project, runs the project keys and keeps everything local. Documentation is in German.
 
 Der Leitstand ist ein Bedienpult für den Schreibtisch, gebaut von Aaron und Noah für uns selbst. Er zeigt, woran gerade gearbeitet wird, wie lange schon und welcher KI-Agent auf eine Antwort wartet. Mit echten Tasten und einem Drehrad wechselt man Projekte, wählt Modelle und gibt Agents frei, ohne das Fenster zu wechseln. Das Gerät ist bewusst dumm: Die Firmware meldet nur Eingaben und zeigt an, was der Mac schickt. Kein WLAN, kein Bluetooth, keine Cloud, nur USB. Auf dem Mac läuft dazu eine kleine App in der Menüleiste: Sie erfasst die Zeit pro Projekt, führt die Projekttasten aus und speichert alles lokal.
 
@@ -84,7 +84,7 @@ Aufbau, Bauen und Signieren: [docs/COMPANION.md](docs/COMPANION.md).
 | Mikrocontroller | ESP32-S3-DevKitC-1 N16R8 (16 MB Flash, 8 MB PSRAM) |
 | Display | DWIN DMT48270C043_04WN aus dem Ender 3 V2, 4,3", 480 × 272, per UART |
 | Eingaben | Drehrad mit Drucktaster, 4 Agent-Tasten, 6 belegbare Tasten, Bestätigen, Abbrechen, Pausieren, Modell |
-| LEDs | 28 × WS2812B (Ring, Slots, Funktionstasten, Dock, Agent-Tasten), max. 20 % Helligkeit |
+| LEDs | 26 × WS2812B (Ring, Slots, Funktionstasten, Agent-Tasten), max. 20 % Helligkeit |
 | Ton | Piepser auf der Display-Platine |
 | Verbindung | natives USB des S3 (Buchse "USB") |
 
@@ -124,7 +124,7 @@ Alles außer `main.cpp` kommt ohne `Arduino.h` aus und läuft in den Tests auf d
 
 ## Sicherheit
 
-Kritische Freigaben eines Agents (z. B. `git push origin main`) gehen **nur über einen Sicherheitsschlüssel** am Dock, nie über Drehrad oder Tasten. Die USB-Verbindung ist nicht abgesichert, darum darf kein Event vom Gerät allein reichen. In der Ansicht `critical` sendet die Firmware zusätzlich nur noch Abbrechen zum Ablehnen. Den Stick erkennt nur der Mac, das Gerät speichert keine Geheimnisse. Details in [docs/SECURITY.md](docs/SECURITY.md), Meldeweg für Lücken in [SECURITY.md](SECURITY.md).
+Kritische Freigaben eines Agents (z. B. `git push origin main`) gehen **nur über einen Sicherheitsschlüssel** an einer eigenen Buchse am MacBook, nie über Drehrad oder Tasten. Die USB-Verbindung ist nicht abgesichert, darum darf kein Event vom Gerät allein reichen. In der Ansicht `critical` sendet die Firmware zusätzlich nur noch Abbrechen zum Ablehnen. Den Stick erkennt nur der Mac, das Gerät speichert keine Geheimnisse. Details in [docs/SECURITY.md](docs/SECURITY.md), Meldeweg für Lücken in [SECURITY.md](SECURITY.md).
 
 ## Entwicklung
 

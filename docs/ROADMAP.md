@@ -9,7 +9,7 @@ Ein Meilenstein nach dem anderen. Jeder endet mit einem Commit und einem Häkche
   - Code fertig (0.2.0). Am Gerät geprüft (24.11.): Handshake, quer mit Ausrichtung `0`, alle Ansichten werden gezeichnet, `hello` kommt. **Offen:** Boot-Bildschirm beim Einstecken bestätigen, Flackern beim Timer prüfen
 - [x] **M2: Eingaben.** 14 Tasten, Encoder, ENT mit Entprellung und kurz/lang. *Abnahme:* genau ein Event pro Taste und Rastung, im Uhrzeigersinn = +1
   - Tasten, Drehrad und ENT werden gelesen, entprellt und gemeldet (0.4.0). Am Gerät abgenommen: Drehrad am 25.11., alle 14 Tasten am 26.11. (je einmal kurz und lang, jeweils genau ein Event)
-- [ ] **M3: LEDs und Piepser.** 28 LEDs, Helligkeitsgrenze, `pulse`/`flash`, drei Tonmuster. *Abnahme:* Testmuster läuft, Strom bei Weiß unter 0,4 A
+- [ ] **M3: LEDs und Piepser.** 26 LEDs, Helligkeitsgrenze, `pulse`/`flash`, drei Tonmuster. *Abnahme:* Testmuster läuft, Strom bei Weiß unter 0,4 A
   - Farben, Animationen und Tonmuster fertig und getestet (0.2.0). **Offen:** Testmuster, Strommessung, Piepser aktiv oder passiv
 - [ ] **M4: Protokoll und Ansichten.** `state` vollständig, alle Ansichten, nur Änderungen neu zeichnen, `offline` nach 5 s, `tools/sim.py`. *Abnahme:* alle Ansichten per `sim.py`, Timer pro Sekunde flackert nicht
   - Protokoll, alle Ansichten, Neuzeichnen und `offline` fertig und getestet, Vorschau per `tools/preview.sh` (0.2.0). **Offen:** `tools/sim.py`, Abnahme am Gerät

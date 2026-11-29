@@ -47,7 +47,7 @@ const Example kExamples[] = {
     {"ansicht-critical",
      "{\"cmd\":\"state\",\"view\":\"critical\",\"header\":{\"title\":\"Kritische Freigabe\"},"
      "\"lines\":[{\"text\":\"Kliqtape \xC2\xB7 Agent 2\"},{\"text\":\"git push\"},{\"text\":\"origin main\"}],"
-     "\"footer\":\"Stick beruehren \xC2\xB7 Abbrechen zum Ablehnen\",\"dock\":\"touch\"}"},
+     "\"footer\":\"Stick beruehren \xC2\xB7 Abbrechen zum Ablehnen\"}"},
     {"ansicht-boot", nullptr},
     {"ansicht-offline", nullptr},
 };

@@ -10,7 +10,7 @@ constexpr uint32_t kFlashMs = 300;
 constexpr uint32_t kPulsePeriodMs = 1500;
 // "blink": hard on/off, faster than a pulse, for errors
 constexpr uint32_t kBlinkPeriodMs = 500;
-// "Dimmed" LEDs (function keys, dock present) at 40 % of the allowed level
+// "Dimmed" LEDs (function keys) at 40 % of the allowed level
 constexpr uint8_t kDimPercent = 40;
 // Offline: ring at 5 % white, independent of the brightness setting
 constexpr uint8_t kOfflineLevel = 13;
@@ -20,8 +20,6 @@ constexpr uint32_t kBlue = 0x3B82F6;
 constexpr uint32_t kGreen = 0x22C55E;
 constexpr uint32_t kRed = 0xEF4444;
 constexpr uint32_t kYellow = 0xEAB308;
-constexpr uint32_t kPurple = 0x7F77DD;
-constexpr uint32_t kTeal = 0x14B8A6;
 
 Rgb scaled(uint32_t rgb, uint16_t level) {
   // level 0..255 scales the colour; level never exceeds the hard cap
@@ -71,7 +69,6 @@ void Animator::apply(const State& state, uint32_t now) {
   for (size_t i = 0; i < kSlotCount; ++i) slots_[i] = state.slots[i];
   for (size_t i = 0; i < kAgentCount; ++i) agents_[i] = state.agents[i];
   fkeys_ = state.fkeys;
-  dock_ = state.dock;
   hasState_ = true;
 }
 
@@ -114,17 +111,6 @@ void Animator::compute(uint32_t now, Rgb out[config::LED_COUNT]) const {
     const uint32_t colors[] = {kGreen, kRed, kYellow, kBlue};
     for (uint8_t i = 0; i < 4; ++i) out[config::LED_FKEY_FIRST + i] = scaled(colors[i], dim);
   }
-
-  // Dock
-  Rgb dock = {0, 0, 0};
-  switch (dock_) {
-    case Dock::Present: dock = scaled(kWhite, scale_ * kDimPercent / 100); break;
-    case Dock::Touch: dock = scaled(kPurple, pulseLevel(scale_, now)); break;
-    case Dock::Window: dock = scaled(kTeal, scale_); break;
-    default: break;
-  }
-  out[config::LED_DOCK_FIRST] = dock;
-  out[config::LED_DOCK_FIRST + 1] = dock;
 }
 
 }  // namespace leds
