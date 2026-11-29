@@ -14,5 +14,4 @@ void resetState(State& state) {
   for (Light& light : state.slots) light = {0, LightMode::Off};
   for (Light& light : state.agents) light = {0, LightMode::Off};
   state.fkeys = false;
-  state.dock = Dock::Empty;
 }

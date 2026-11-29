@@ -50,17 +50,16 @@ constexpr KeyDef KEYS[KEY_COUNT] = {
 
 // WS2812B chain via 74AHCT125 level shifter and 330 ohm
 constexpr uint8_t PIN_LED_DATA = 47;
-// The agent LEDs are appended to the end of the original 24-LED chain, so
-// existing wiring keeps its indices.
-constexpr uint8_t LED_COUNT = 28;
+// The dock and its 2 LEDs were dropped (docs/DECISIONS.md, 2026-11-29), the
+// agent LEDs moved up to close the gap. Nothing was wired yet.
+constexpr uint8_t LED_COUNT = 26;
 constexpr uint8_t LED_RING_FIRST = 0;    // 12 LEDs around the knob
 constexpr uint8_t LED_SLOT_FIRST = 12;   // slots 1..6
 constexpr uint8_t LED_FKEY_FIRST = 18;   // confirm, cancel, pause, model
-constexpr uint8_t LED_DOCK_FIRST = 22;   // 2 dock LEDs
-constexpr uint8_t LED_AGENT_FIRST = 24;  // agents 1..4
+constexpr uint8_t LED_AGENT_FIRST = 22;  // agents 1..4
 
 // Hard cap for LED brightness (20 % of 255) to stay within the USB power
-// budget, regardless of what the host asks for. 28 LEDs at full white and
+// budget, regardless of what the host asks for. 26 LEDs at full white and
 // this cap draw about 340 mA, below the 400 mA limit in main.cpp.
 constexpr uint8_t LED_MAX_BRIGHTNESS = 51;
 

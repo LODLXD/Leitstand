@@ -36,7 +36,6 @@ class Animator {
   Light slots_[kSlotCount] = {};
   Light agents_[kAgentCount] = {};
   bool fkeys_ = false;
-  Dock dock_ = Dock::Empty;
   bool offline_ = false;
   bool hasState_ = false;
   uint8_t scale_ = config::LED_MAX_BRIGHTNESS;

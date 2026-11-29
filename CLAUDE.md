@@ -1,6 +1,6 @@
 # Leitstand: Arbeitsanweisungen
 
-Bedienpult für den Mac: ESP32-S3 mit DWIN-Display, Drehrad, 14 Tasten, 28 LEDs, Piepser. Repo gehört Noah (LODLXD), entwickelt von Aaron und Noah.
+Bedienpult für den Mac: ESP32-S3 mit DWIN-Display, Drehrad, 14 Tasten, 26 LEDs, Piepser. Repo gehört Noah (LODLXD), entwickelt von Aaron und Noah.
 
 ## Vorher lesen
 

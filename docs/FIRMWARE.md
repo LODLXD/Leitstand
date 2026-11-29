@@ -43,7 +43,7 @@ Warum: Die Firmware soll man selten flashen müssen. Alles, was sich oft ändert
 | Drehrad | Encoder mit Drucktaster auf der Display-Platine (A, B, ENT), elektrisch direkt am ESP |
 | Piepser | auf der Display-Platine, direkt am ESP |
 | Tasten | 14 Titan-Switches (Roccat Vulcan), gegen GND: 4 Agents, 6 belegbar, 4 unten (seit 0.3.0, vorher 10) |
-| LEDs | 28 × WS2812B in einer Kette, über Pegelwandler 74AHCT125 (seit 0.3.0, vorher 24) |
+| LEDs | 26 × WS2812B in einer Kette, über Pegelwandler 74AHCT125 (seit 0.5.0 ohne Dock, 0.3.0 bis 0.4.0: 28, davor 24) |
 | Verbindung zum Mac | **natives USB** des ESP32-S3 (USB-CDC), Buchse "USB", nicht "COM" |
 
 ---
@@ -226,7 +226,6 @@ Tasten: `agent` 1 bis 4, `slot` 1 bis 6, `confirm`, `cancel`, `pause`, `model` (
  "agents":[{"color":"#3b82f6","mode":"pulse"},{"color":"#a855f7","mode":"on"}],
  "slots":[{"color":"#22c55e","mode":"on"},{"color":"#22c55e","mode":"dim"}],
  "fkeys":"on",
- "dock":"present",
  "window":{"label":"SSH Pi","remaining":"12 min"}}
 {"cmd":"beep","pattern":"click"}
 {"cmd":"brightness","display":60,"leds":20}
@@ -285,7 +284,6 @@ Header "Modell wählen". Zeilen = Modelle, aktuell gewähltes als `active`. Foot
 - Zeile 1: Projekt und Agent (10×20)
 - Zeile 2 und 3: die Aktion in **großer Schrift** (16×32), z.B. `git push` / `origin main`
 - Footer: "Stick beruehren · Abbrechen zum Ablehnen"
-- Dock-LEDs pulsieren lila (das schickt der Mac über `dock:"touch"`)
 - **Beim Wechsel in `critical` piept die Firmware selbst einmal `long`**, ohne `beep`-Kommando. Nur beim Wechsel, nicht bei jedem weiteren `state` mit `critical`.
 - **Schutz in der Firmware:** Solange `critical` angezeigt wird, sendet die Firmware **keine** Events für Drehrad, ENT und Bestätigen und auch keine für die übrigen Tasten. **Nur Abbrechen (`cancel`) wird gesendet**, damit man ablehnen kann. Das sichert zusätzlich zum Companion ab, der diese Events ebenfalls ignoriert.
 
@@ -321,11 +319,9 @@ Die Firmware meldet nur `knob`-Events. **Was sie bewirken, entscheidet der Mac.*
 | 0 bis 11 | Ring ums Drehrad | `ring.color`, `ring.mode` (`solid`, `pulse`, `flash`, `off`) |
 | 12 bis 17 | Slots 1 bis 6 | `slots[]`: Farbe und Modus vom Mac |
 | 18 bis 21 | Bestätigen, Abbrechen, Pausieren, Modell | `fkeys`: `on` = feste Farben Grün/Rot/Gelb/Blau gedimmt, `off` |
-| 22 bis 23 | Dock | `dock`: `empty` aus, `present` Weiß gedimmt, `touch` Lila pulsierend, `window` Türkis `#14B8A6` dauerhaft (SSH-Freigabe-Fenster offen) |
+| 22 bis 25 | Agents 1 bis 4 | `agents[]`: Farbe und Modus vom Mac |
 
-| 24 bis 27 | Agents 1 bis 4 | `agents[]`: Farbe und Modus vom Mac |
-
-Die Agent-LEDs hängen am Ende der Kette, so behalten die ersten 24 ihre Plätze. Modi für `agents` und `slots`: `off`, `dim` (40 %), `on`, `pulse`, `blink` (0,5 s an/aus). Jeder Agent hat eine feste Farbe, sein Zustand steckt im Modus (Vorgabe in `docs/PROTOCOL.md`).
+Die Agent-LEDs hängen am Ende der Kette. Bis 0.4.0 lagen davor noch 2 Dock-LEDs (22 und 23), seit 0.5.0 rücken die Agents auf 22 bis 25. Modi für `agents` und `slots`: `off`, `dim` (40 %), `on`, `pulse`, `blink` (0,5 s an/aus). Jeder Agent hat eine feste Farbe, sein Zustand steckt im Modus (Vorgabe in `docs/PROTOCOL.md`).
 
 `pulse` = Sinus, Periode 1,5 s. `flash` = einmal kurz aufleuchten (300 ms), dann zurück.
 
@@ -356,7 +352,7 @@ Immer ein Meilenstein nach dem anderen. Jeder endet mit einem Commit (Convention
 - Abnahme: Jede Taste und jede Rastung erzeugt genau ein Event im Serial-Monitor. Drehrichtung stimmt (im Uhrzeigersinn = +1).
 
 **M3: LEDs und Piepser**
-- Kette mit 28 LEDs, Helligkeitsgrenze, `pulse`/`flash`, drei Tonmuster
+- Kette mit 26 LEDs, Helligkeitsgrenze, `pulse`/`flash`, drei Tonmuster
 - Abnahme: Testmuster läuft durch alle LEDs. Strom bei Weiß unter 0,4 A.
 
 **M4: Protokoll und Ansichten**
@@ -381,4 +377,4 @@ Zusätzlich `tools/sim.py` (Python, `pyserial`) anlegen: verbindet sich mit `/de
 - Wissen über Agents, Apps, Fenster
 - Netzwerk (WLAN/Bluetooth bleiben aus)
 - Speichern von Daten im Flash (außer evtl. Helligkeit)
-- **Erkennen des Sicherheitsschlüssels.** Die Firmware weiß nicht, ob der Stick steckt, das weiß nur der Mac. Sie speichert **keine Schlüssel und keine Geheimnisse**.
+- **Erkennen des Sicherheitsschlüssels.** Der Stick steckt an einer eigenen Buchse am MacBook, nicht am Gerät. Ob er steckt, weiß nur der Mac. Sie speichert **keine Schlüssel und keine Geheimnisse**.

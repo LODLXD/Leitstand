@@ -137,7 +137,7 @@ Statt 6 Slots + ✓ ✗ ✎ MODE (10 Tasten) künftig **14 Tasten**:
 Folgen für die Firmware (eigener PR, Protokollversion 2):
 
 - **4 zusätzliche Pins:** aus der Reserve GPIO 10, 11, 12, 42
-- **28 statt 24 LEDs:** 12 Ring + 4 Agents + 6 belegbar + 4 unten + 2 Dock. Strombudget bleibt durch die 20-%-Grenze und das 400-mA-Limit gedeckt
+- **28 statt 24 LEDs:** 12 Ring + 4 Agents + 6 belegbar + 4 unten + 2 Dock (seit 0.5.0 ohne Dock: 26, siehe DECISIONS.md vom 29.11.). Strombudget bleibt durch die 20-%-Grenze und das 400-mA-Limit gedeckt
 - **Tasten mit Namen statt Nummern:** `{"evt":"key","key":"agent","n":2,"press":"short"}`, `"key":"slot"`, `"confirm"`, `"cancel"`, `"pause"`, `"model"`. Nummern müssten bei jeder Layout-Änderung neu gezählt werden
 - **`state`:** `agents` (4 Zustände) und `slots` (6 × Farbe und Modus) statt eines gemeinsamen `slots`-Felds
 - **`critical`:** nur noch `cancel` wird gesendet (bisher ✗, Taste 8)

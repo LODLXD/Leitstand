@@ -15,8 +15,9 @@ Ein Bedienpult für den Schreibtisch, das am Mac hängt. Es zeigt, woran gerade 
 | 4 Agent-Tasten mit LED | eine pro Agent, in seiner festen Farbe. Helligkeit und Bewegung = Zustand (arbeitet, braucht mich, nichts zu tun, Fehler) |
 | 6 belegbare Tasten mit LED | immer für das aktive Projekt belegt, in der Projektfarbe |
 | 4 Tasten unten | Bestätigen, Abbrechen, Pausieren, Modell auswählen |
-| Dock mit 2 LEDs | Platz für den Sicherheitsschlüssel, nötig für kritische Freigaben |
 | Piepser | Klick, Agent wartet, kritische Freigabe |
+
+Der Sicherheitsschlüssel für kritische Freigaben gehört nicht zum Gerät, er steckt an einer eigenen Buchse am MacBook ([DECISIONS.md](DECISIONS.md), 29.11.2026).
 
 ## Aufteilung
 
@@ -40,4 +41,4 @@ flowchart LR
 
 - Woher der Companion Projekte, Zeiten und Agent-Zustände bekommt
 - Was die belegbaren Tasten je Projekt auslösen
-- Gehäuse, Dock-Mechanik, Verdrahtungsplan
+- Gehäuse, Verdrahtungsplan

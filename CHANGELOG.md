@@ -2,6 +2,16 @@
 
 Alle wichtigen Änderungen an der Firmware. Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [SemVer](https://semver.org/lang/de/). Die Version oben muss mit `FW_VERSION` in `firmware/src/version.h` übereinstimmen, sonst bricht die CI ab.
 
+## [0.5.0] - 2026-11-29
+
+### Entfernt
+
+- **Dock für den Sicherheitsschlüssel:** Der Stick steckt an einer eigenen Buchse am MacBook. Die beiden Dock-LEDs und das Feld `dock` im `state` fallen weg, ein noch gesendetes `dock` wird ignoriert. Grund in docs/DECISIONS.md (29.11.2026)
+
+### Geändert
+
+- 26 statt 28 LEDs: Die Agent-LEDs rücken auf die Plätze 22 bis 25 (vorher 24 bis 27). Verdrahtet war noch nichts
+
 ## [0.4.0] - 2026-11-25
 
 ### Hinzugefügt

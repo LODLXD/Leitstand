@@ -74,13 +74,6 @@ void parseLights(JsonArrayConst values, Light (&out)[N]) {
   }
 }
 
-Dock parseDock(JsonVariantConst value) {
-  if (equals(value, "present")) return Dock::Present;
-  if (equals(value, "touch")) return Dock::Touch;
-  if (equals(value, "window")) return Dock::Window;
-  return Dock::Empty;
-}
-
 int clampPercent(int value) { return value < 0 ? 0 : (value > 100 ? 100 : value); }
 
 void parseState(JsonObjectConst obj, State& out) {
@@ -137,7 +130,6 @@ void parseState(JsonObjectConst obj, State& out) {
   parseLights(obj["agents"], out.agents);
 
   out.fkeys = equals(obj["fkeys"], "on");
-  out.dock = parseDock(obj["dock"]);
 }
 
 }  // namespace

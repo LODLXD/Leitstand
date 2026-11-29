@@ -20,7 +20,7 @@ const char* kExample =
     "\"footer\":\"Agent 1 wartet auf dich\",\"ring\":{\"color\":\"#22c55e\",\"mode\":\"solid\"},"
     "\"slots\":[{\"color\":\"#22c55e\",\"mode\":\"on\"},{\"color\":\"#22c55e\",\"mode\":\"dim\"}],"
     "\"agents\":[{\"color\":\"#3b82f6\",\"mode\":\"pulse\"},{\"color\":\"#a855f7\",\"mode\":\"on\"}],"
-    "\"fkeys\":\"on\",\"dock\":\"present\","
+    "\"fkeys\":\"on\","
     "\"window\":{\"label\":\"SSH Pi\",\"remaining\":\"12 min\"}}";
 
 CommandType parse(const char* line) {
@@ -75,7 +75,6 @@ void test_full_state_example() {
   TEST_ASSERT_EQUAL(static_cast<int>(LightMode::On), static_cast<int>(state.agents[1].mode));
   TEST_ASSERT_EQUAL(static_cast<int>(LightMode::Off), static_cast<int>(state.agents[3].mode));
   TEST_ASSERT_TRUE(state.fkeys);
-  TEST_ASSERT_EQUAL(static_cast<int>(Dock::Present), static_cast<int>(state.dock));
   TEST_ASSERT_TRUE(state.hasWindow);
   TEST_ASSERT_EQUAL_STRING("SSH Pi", state.windowLabel);
   TEST_ASSERT_EQUAL_STRING("12 min", state.windowRemaining);
@@ -85,7 +84,7 @@ void test_missing_fields_get_defaults_not_old_values() {
   State state;
   resetState(state);
   protocol::parseLine(kExample, state);
-  protocol::parseLine("{\"cmd\":\"state\",\"view\":\"critical\",\"dock\":\"window\"}", state);
+  protocol::parseLine("{\"cmd\":\"state\",\"view\":\"critical\"}", state);
   TEST_ASSERT_EQUAL(static_cast<int>(View::Critical), static_cast<int>(state.view));
   TEST_ASSERT_EQUAL_STRING("", state.title);
   TEST_ASSERT_EQUAL(0, state.lineCount);
@@ -93,7 +92,6 @@ void test_missing_fields_get_defaults_not_old_values() {
   TEST_ASSERT_FALSE(state.fkeys);
   TEST_ASSERT_EQUAL(static_cast<int>(LightMode::Off), static_cast<int>(state.slots[0].mode));
   TEST_ASSERT_EQUAL(static_cast<int>(LightMode::Off), static_cast<int>(state.agents[0].mode));
-  TEST_ASSERT_EQUAL(static_cast<int>(Dock::Window), static_cast<int>(state.dock));
 }
 
 void test_invalid_lights_stay_off() {
@@ -124,7 +122,7 @@ void test_texts_are_converted_and_cut() {
   protocol::parseLine(
       "{\"cmd\":\"state\",\"header\":{\"title\":\"Modell w\xC3\xA4hlen\",\"time\":42},"
       "\"lines\":[{\"text\":\"0123456789012345678901234567890123456789ABCDEF\",\"bar\":150,\"color\":\"nope\"},"
-      "{},{},{},{\"text\":\"fifth\"}],\"view\":\"warp\",\"dock\":\"rocket\"}",
+      "{},{},{},{\"text\":\"fifth\"}],\"view\":\"warp\",\"dock\":\"present\"}",
       state);
   TEST_ASSERT_EQUAL_STRING("Modell waehlen", state.title);
   TEST_ASSERT_EQUAL_STRING("", state.time);  // number instead of text
@@ -133,7 +131,7 @@ void test_texts_are_converted_and_cut() {
   TEST_ASSERT_FALSE(state.lines[0].hasColor);
   TEST_ASSERT_EQUAL(4, state.lineCount);
   TEST_ASSERT_EQUAL(static_cast<int>(View::Main), static_cast<int>(state.view));
-  TEST_ASSERT_EQUAL(static_cast<int>(Dock::Empty), static_cast<int>(state.dock));
+  // "dock" was removed in 0.5.0; an older Mac app may still send it, it is ignored
 }
 
 void test_beep_brightness_sound() {
