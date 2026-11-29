@@ -20,10 +20,14 @@ constexpr uint8_t kFkeyPercent = 70;
 constexpr uint8_t kOfflineLevel = 13;
 
 constexpr uint32_t kWhite = 0xFFFFFF;
-constexpr uint32_t kBlue = 0x3B82F6;
-constexpr uint32_t kGreen = 0x22C55E;
-constexpr uint32_t kRed = 0xEF4444;
-constexpr uint32_t kYellow = 0xEAB308;
+// Bottom keys in saturated LED colours. The screen palette (#22C55E and so
+// on) mixes in other channels that look washed out on WS2812B: green read as
+// light blue, red as pink (checked on the device, 2026-11-29). Yellow needs
+// much less green than on a screen, because the green LED is the brightest.
+constexpr uint32_t kGreen = 0x00FF00;
+constexpr uint32_t kRed = 0xFF0000;
+constexpr uint32_t kYellow = 0xFFA000;
+constexpr uint32_t kBlue = 0x0000FF;
 
 Rgb scaled(uint32_t rgb, uint16_t level) {
   // level 0..255 scales the colour; level never exceeds the hard cap

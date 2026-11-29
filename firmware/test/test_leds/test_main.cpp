@@ -111,7 +111,7 @@ void test_bottom_keys_follow_the_wiring() {
   // Chain 10..13 runs left to right: confirm green, pause yellow, cancel red,
   // model blue, each at 70 % of the cap
   const auto dim = [](uint32_t rgb, uint8_t shift) { return static_cast<uint8_t>(((rgb >> shift) & 0xFF) * (kMax * 70 / 100) / 255); };
-  const uint32_t expected[] = {0x22C55E, 0xEAB308, 0xEF4444, 0x3B82F6};
+  const uint32_t expected[] = {0x00FF00, 0xFFA000, 0xFF0000, 0x0000FF};
   for (uint8_t i = 0; i < 4; ++i)
     expectRgb(dim(expected[i], 16), dim(expected[i], 8), dim(expected[i], 0), at(a, 0, 10 + i));
 }

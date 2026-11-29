@@ -320,7 +320,7 @@ Die Firmware meldet nur `knob`-Events. **Was sie bewirken, entscheidet der Mac.*
 | 2, 3, 4 | P1, P2, P3 | `slots[]`: Farbe und Modus vom Mac |
 | 5, 6, 7 | P6, P5, P4 (Rückweg der Schlange) | `slots[]` |
 | 8, 9 | A4, A3 | `agents[]` |
-| 10 bis 13 | Bestätigen, Pausieren, Abbrechen, Modell (von links) | `fkeys`: `on` = feste Farben Grün/Gelb/Rot/Blau mit 70 % der Helligkeit, `off` |
+| 10 bis 13 | Bestätigen, Pausieren, Abbrechen, Modell (von links) | `fkeys`: `on` = feste, satte LED-Farben Grün/Gelb/Rot/Blau (`#00FF00`, `#FFA000`, `#FF0000`, `#0000FF`) mit 70 % der Helligkeit, `off` |
 | 14 bis 25 | Ring ums Drehrad (noch nicht angeschlossen) | `ring.color`, `ring.mode` (`solid`, `pulse`, `flash`, `off`) |
 
 So ist die Kette seit 29.11.2026 verdrahtet und am Gerät geprüft: in Schlangenlinie unter den Tasten, Daten an GPIO 47 über 220 Ω, ohne Pegelwandler. Die Zuordnung steht nur in `config.h` (`LED_AGENT`, `LED_SLOT`, `LED_FKEY`, `LED_RING_FIRST`), ein Test prüft, dass jeder Platz genau einmal vergeben ist. Bis 0.5.0 lagen die LEDs in festen Blöcken (Ring, Slots, untere Tasten, Agents). Modi für `agents` und `slots`: `off`, `dim` (40 %), `on`, `pulse`, `blink` (0,5 s an/aus). Jeder Agent hat eine feste Farbe, sein Zustand steckt im Modus (Vorgabe in `docs/PROTOCOL.md`).

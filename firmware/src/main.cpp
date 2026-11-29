@@ -171,6 +171,9 @@ void setup() {
   // Colours are already capped (config::LED_MAX_BRIGHTNESS); this is a second
   // limit on the current drawn from USB and dims all LEDs evenly when hit.
   FastLED.setMaxPowerInVoltsAndMilliamps(5, 400);
+  // WS2812B green and blue are much brighter than red; without this, colours
+  // from the Mac's screen palette look bluish on the keys
+  FastLED.setCorrection(TypicalLEDStrip);
   FastLED.clear(true);
 
   device.begin(millis());

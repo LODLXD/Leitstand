@@ -8,7 +8,8 @@ Alle wichtigen Änderungen an der Firmware. Format nach [Keep a Changelog](https
 
 - **LED-Reihenfolge wie verdrahtet:** Die Kette läuft in Schlangenlinie unter den Tasten (A1 A2 P1 P2 P3 P6 P5 P4 A4 A3, dann Bestätigen, Pausieren, Abbrechen, Modell). Eine Tabelle in `config.h` ordnet jede Taste ihrem Platz zu, der Ring kommt ans Ende (14 bis 25). Am Gerät mit allen 14 Tasten geprüft
 - **Heller:** Obergrenze 70 % statt 20 %, am Gerät festgelegt. `leds` im Kommando `brightness` gilt jetzt relativ zu dieser Grenze, 100 % in der Mac-App sind 70 %. Die Strombremse von 400 mA bleibt
-- Die vier unteren Tasten leuchten mit 70 % der Helligkeit statt 40 %, damit Gelb nicht wie Orange wirkt
+- Die vier unteren Tasten leuchten mit 70 % der Helligkeit statt 40 % und in satten LED-Farben (reines Grün, Gelb, Rot, Blau). Die Bildschirmfarben wirkten auf den LEDs falsch: Grün sah hellblau aus, Rot pink
+- Farbkorrektur von FastLED (`TypicalLEDStrip`) für alle LEDs, damit auch die Farben vom Mac stimmen
 
 ## [0.5.0] - 2026-11-29
 

@@ -8,6 +8,7 @@ Kurz und datiert. Neue Einträge oben. Wer eine Entscheidung ändert, schreibt e
 - **70 % statt 20 %:** 20 % war am Gerät zu dunkel. Sicher bleibt es durch die zweite Grenze: FastLED begrenzt die LEDs auf 400 mA und dimmt alle gleichmäßig, wenn es mehr würde. Die 14 Tasten-LEDs in ihren Farben brauchen bei 70 % etwa 280 mA. Mit dem Ring greift die Bremse bei viel Weiß. Ersetzt die 20-%-Grenze aus FIRMWARE.md und dem Eintrag zum Strom vom 25.11.
 - **`leds` relativ zur Grenze:** So bleibt der Regler in der Mac-App über die ganze Breite nutzbar. 100 % sind 70 %.
 - **Untere Tasten 70 % statt 40 %** der Helligkeit: Bei 40 % sahen die Farben blass aus, Gelb wirkte wie Orange.
+- **Satte LED-Farben statt Bildschirmpalette** für die unteren Tasten, dazu FastLED-Farbkorrektur `TypicalLEDStrip` für alle LEDs. Mit `#22C55E` und Co. sah Grün hellblau und Rot pink aus, weil Grün und Blau der WS2812B viel heller leuchten als Rot.
 - **Kein Pegelwandler eingebaut:** Die erste LED bekommt das 3,3-V-Signal direkt vom ESP, mit 220 Ω in der Leitung. Das reicht im Moment. Der 74AHCT125 aus der Planung bleibt empfohlen, falls A1 unzuverlässig wird.
 
 ## 2026-11-29: Kein Dock, der Stick steckt am MacBook
