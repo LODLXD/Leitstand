@@ -1,17 +1,20 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, hhmm, type Overview } from "./api";
+import { listen } from "@tauri-apps/api/event";
+import { api, hhmm, type Navigate, type Overview } from "./api";
+import Keys from "./views/Keys";
 import Today from "./views/Today";
 import CalendarView from "./views/CalendarView";
 import Projects from "./views/Projects";
 import Settings from "./views/Settings";
 import Stats from "./views/Stats";
 
-type Tab = "today" | "calendar" | "stats" | "projects" | "settings";
+type Tab = "today" | "calendar" | "stats" | "projects" | "keys" | "settings";
 const TABS: { id: Tab; label: string }[] = [
   { id: "today", label: "Heute" },
   { id: "calendar", label: "Kalender" },
   { id: "stats", label: "Statistik" },
   { id: "projects", label: "Projekte" },
+  { id: "keys", label: "Tasten" },
   { id: "settings", label: "Einstellungen" },
 ];
 
@@ -28,7 +31,26 @@ export default function App() {
     setFocus(id);
     setTab("projects");
   }, []);
+  // Free key P1..P6 the new-project form is for (long press on the device)
+  const [newSlot, setNewSlot] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // A long press on the device opens a project or the form for a new one
+  useEffect(() => {
+    const off = listen<Navigate>("navigate", ({ payload }) => {
+      if (payload.kind === "project") {
+        setNewSlot(null);
+        openProject(payload.id);
+      } else if (payload.kind === "new_project") {
+        setFocus(null);
+        setNewSlot(payload.slot);
+        setTab("projects");
+      }
+    }).catch(() => () => {});
+    return () => {
+      off.then((f) => f());
+    };
+  }, [openProject]);
 
   const refresh = useCallback(async () => {
     try {
@@ -73,6 +95,7 @@ export default function App() {
             aria-current={t.id === tab ? "page" : undefined}
             onClick={() => {
               setFocus(null);
+              setNewSlot(null);
               setTab(t.id);
             }}
           >
@@ -103,7 +126,9 @@ export default function App() {
         ) : tab === "stats" ? (
           <Stats />
         ) : tab === "projects" ? (
-          <Projects key={focus ?? "projects"} data={data} run={run} focus={focus} />
+          <Projects key={newSlot ? `new-${newSlot}` : (focus ?? "projects")} data={data} run={run} focus={focus} newSlot={newSlot} />
+        ) : tab === "keys" ? (
+          <Keys data={data} run={run} />
         ) : (
           <Settings data={data} run={run} />
         )}
