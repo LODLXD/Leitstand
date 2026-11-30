@@ -20,14 +20,6 @@ constexpr uint8_t kFkeyPercent = 70;
 constexpr uint8_t kOfflineLevel = 13;
 
 constexpr uint32_t kWhite = 0xFFFFFF;
-// Bottom keys in saturated LED colours. The screen palette (#22C55E and so
-// on) mixes in other channels that look washed out on WS2812B: green read as
-// light blue, red as pink (checked on the device, 2026-11-29). Yellow needs
-// much less green than on a screen, because the green LED is the brightest.
-constexpr uint32_t kGreen = 0x00FF00;
-constexpr uint32_t kRed = 0xFF0000;
-constexpr uint32_t kYellow = 0xFFA000;
-constexpr uint32_t kBlue = 0x0000FF;
 
 Rgb scaled(uint32_t rgb, uint16_t level) {
   // level 0..255 scales the colour; level never exceeds the hard cap
@@ -77,6 +69,7 @@ void Animator::apply(const State& state, uint32_t now) {
   for (size_t i = 0; i < kSlotCount; ++i) slots_[i] = state.slots[i];
   for (size_t i = 0; i < kAgentCount; ++i) agents_[i] = state.agents[i];
   fkeys_ = state.fkeys;
+  for (size_t i = 0; i < kFkeyCount; ++i) fkeyColors_[i] = state.fkeyColors[i];
   hasState_ = true;
 }
 
@@ -116,8 +109,7 @@ void Animator::compute(uint32_t now, Rgb out[config::LED_COUNT]) const {
   // Bottom keys: confirm, cancel, pause, model
   if (fkeys_) {
     const uint16_t dim = scale_ * kFkeyPercent / 100;
-    const uint32_t colors[] = {kGreen, kRed, kYellow, kBlue};
-    for (uint8_t i = 0; i < 4; ++i) out[config::LED_FKEY[i]] = scaled(colors[i], dim);
+    for (uint8_t i = 0; i < kFkeyCount; ++i) out[config::LED_FKEY[i]] = scaled(fkeyColors_[i], dim);
   }
 }
 
