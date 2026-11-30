@@ -2,6 +2,18 @@
 
 Kurz und datiert. Neue Einträge oben. Wer eine Entscheidung ändert, schreibt einen neuen Eintrag und verweist auf den alten.
 
+## 2026-11-30: Projekttasten, Agents je Projekt, Fenster statt Aktionen
+
+Ersetzt „Belegbare Tasten sind immer projektbezogen“ und die Agent-Tasten aus COMPANION.md (Festgelegt am 25.11.2026).
+
+- **P1 bis P6 sind Projekte**, nicht mehr Aktionen des aktiven Projekts. Kurz: wechseln (Timer startet) und die Fenster des Projekts nach vorn holen, die App zeigt seine Seite. Beim aktiven Projekt: Timer stoppen oder starten. Die Aktionstasten mit Vorlagen (Öffnen, Befehl, Ein/Aus, Status) fallen weg, Drehrad und Projekttasten reichen zum Wechseln.
+- **Lang drücken heißt belegen oder lösen.** Freie Projekttaste: das vordere Fenster (jede App) wird ein neues Projekt. Belegte: Auswahl am Display mit dem Rad (vorderes Fenster dazu, Projekt beenden, beenden und Programme schließen). Freier Agent: bekommt das vordere Fenster. Belegter: entkoppeln. Beenden heißt: Timer stoppen, Taste frei, Fenster und Agents vergessen; Projekt und Zeiten bleiben.
+- **Agents gehören zu einem Projekt.** Jedes Projekt hat eigene A1 bis A4, die Projekttaste holt sie mit nach vorn. Freie Agents leuchten nicht, wie freie Projekttasten.
+- **Modell-Taste:** kurz ein neues VS-Code-Fenster im ersten Ordner des aktiven Projekts, lang die Modellwahl.
+- **Fenster per Titel:** Die App findet Fenster über AppleScript und System Events am Titel, bei VS Code auch am Ordner. Fenster auf anderen Schreibtischen über das Fenster-Menü der App, Claude-Sitzungen in Tabs über die Editor-Liste von VS Code („edt “, kurz über die Zwischenablage). Ändert sich ein Titel ganz, muss man neu zuordnen. Eine stabile Kennung für Fenster gibt macOS nicht her.
+- **Bedienungshilfen und Signatur:** Ohne die Freigabe liefert macOS keine Fenstertitel, die App meldet das am Display statt leere Fenster zu speichern. Ad-hoc signierte Builds verlieren die Freigabe bei jedem Update, darum signiert `scripts/install-local.sh` mit einem lokalen Zertifikat, falls vorhanden (COMPANION.md).
+- **Farben** für Agents und untere Tasten stellt man in der App ein (Firmware 0.7.0 nimmt sie über `fkeys` an), Projekte behalten ihre Projektfarbe.
+
 ## 2026-11-29: LED-Reihenfolge und Helligkeit am Gerät festgelegt
 
 - **Reihenfolge wie verdrahtet:** Die 14 Tasten-LEDs hängen in Schlangenlinie an GPIO 47: A1, A2, P1, P2, P3, P6, P5, P4, A4, A3, Bestätigen, Pausieren, Abbrechen, Modell. Statt die Kabel umzulöten, kennt die Firmware die Plätze über eine Tabelle in `config.h`. Der Ring ist noch nicht angeschlossen und kommt ans Ende (14 bis 25).
