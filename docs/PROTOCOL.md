@@ -29,7 +29,7 @@ Protokollversion: **2** (steht im `hello`, seit Firmware 0.3.0; Version 1 hatte 
 | `key` | `n` | Taste |
 |---|---|---|
 | `agent` | 1 bis 4 | Agent-Tasten |
-| `slot` | 1 bis 6 | belegbare Tasten, immer für das aktive Projekt |
+| `slot` | 1 bis 6 | Projekttasten P1 bis P6 |
 | `confirm` | (fehlt) | Bestätigen |
 | `cancel` | (fehlt) | Abbrechen |
 | `pause` | (fehlt) | Pausieren |
@@ -78,22 +78,23 @@ Beschreibt vollständig, was das Gerät gerade zeigt.
 | `ring.color` | `#rrggbb` |
 | `ring.mode` | `solid`, `pulse`, `flash`, `off` |
 | `agents[]` | bis zu 4 Einträge `{"color","mode"}`, LEDs der Agent-Tasten |
-| `slots[]` | bis zu 6 Einträge `{"color","mode"}`, LEDs der belegbaren Tasten |
+| `slots[]` | bis zu 6 Einträge `{"color","mode"}`, LEDs der Projekttasten |
 | `…mode` | `off`, `dim` (40 %), `on`, `pulse` (Sinus 1,5 s), `blink` (an/aus, 0,5 s) |
-| `fkeys` | `on`, `off`: die 4 Tasten unten in festen Farben gedimmt (Bestätigen Grün, Abbrechen Rot, Pausieren Gelb, Modell Blau) |
+| `fkeys` | `off`, `on` (feste Farben: Bestätigen Grün, Abbrechen Rot, Pausieren Gelb, Modell Blau) oder seit Firmware 0.7.0 ein Objekt mit eigenen Farben, z. B. `{"confirm":"#00ff00","pause":"#ffa000","cancel":"#ff0000","model":"#0000ff"}`. Fehlende oder ungültige Einträge behalten die feste Farbe. Immer mit 70 % der Helligkeit |
 | `window` | optional: `{"label":"SSH Pi","remaining":"12 min"}`, rechts im Footer in Türkis. Fehlt das Feld, wird der Bereich geleert |
 
 Das frühere Feld `dock` (bis Firmware 0.4.0) gibt es nicht mehr, die Firmware ignoriert es. Fehlende Einträge in `agents` und `slots` bleiben aus, ebenso Einträge ohne gültige Farbe. Die Firmware weiß nicht, was ein Agent oder ein Slot ist: Farbe und Modus bestimmt der Mac. Vorgabe für den Companion:
 
 | Agent | `mode` |
 |---|---|
-| nicht vorhanden | `off` |
+| kein Fenster zugeordnet | `off` |
+| Fenster zugeordnet, noch kein Zustand aus Claude Code | `on` |
 | nichts zu tun, fertig | `dim` |
 | arbeitet | `on` |
 | braucht mich | `pulse` |
 | Fehler | `blink` |
 
-Die Farbe ist die feste Farbe des Agents und ändert sich mit dem Zustand nicht. Bei den Slots: das aktive Element `on`, die übrigen `dim`, jeweils in der Projektfarbe.
+Die Farbe ist die feste Farbe des Agents (in der App einstellbar) und ändert sich mit dem Zustand nicht. Bei den Slots: das aktive Projekt `on` (Timer läuft) oder `pulse` (gestoppt), die übrigen belegten `dim`, freie Tasten `off`, jeweils in der Projektfarbe.
 
 Wie die Ansichten aussehen, steht in [FIRMWARE.md](FIRMWARE.md), Abschnitt 7, die LED-Zuordnung in Abschnitt 9.
 
@@ -102,7 +103,7 @@ Wie die Ansichten aussehen, steht in [FIRMWARE.md](FIRMWARE.md), Abschnitt 7, di
 | Nachricht | Wirkung |
 |---|---|
 | `{"cmd":"beep","pattern":"click"}` | Ton abspielen: `click`, `double`, `long` |
-| `{"cmd":"brightness","display":60,"leds":20}` | Helligkeit in Prozent. LEDs werden unabhängig davon **hart auf 20 %** begrenzt |
+| `{"cmd":"brightness","display":60,"leds":100}` | Helligkeit in Prozent. `leds` gilt relativ zur festen Obergrenze der Firmware: 100 % sind 70 % der vollen Leistung (seit 0.6.0, vorher absolut mit Grenze 20 %) |
 | `{"cmd":"sound","on":false}` | alle Töne aus, bis `on:true` oder Neustart |
 | `{"cmd":"ping"}` | hält die Verbindung wach, keine Antwort |
 

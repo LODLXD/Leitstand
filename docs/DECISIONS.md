@@ -2,6 +2,27 @@
 
 Kurz und datiert. Neue Einträge oben. Wer eine Entscheidung ändert, schreibt einen neuen Eintrag und verweist auf den alten.
 
+## 2026-11-30: Projekttasten, Agents je Projekt, Fenster statt Aktionen
+
+Ersetzt „Belegbare Tasten sind immer projektbezogen“ und die Agent-Tasten aus COMPANION.md (Festgelegt am 25.11.2026).
+
+- **P1 bis P6 sind Projekte**, nicht mehr Aktionen des aktiven Projekts. Kurz: wechseln (Timer startet) und die Fenster des Projekts nach vorn holen, die App zeigt seine Seite. Beim aktiven Projekt: Timer stoppen oder starten. Die Aktionstasten mit Vorlagen (Öffnen, Befehl, Ein/Aus, Status) fallen weg, Drehrad und Projekttasten reichen zum Wechseln.
+- **Lang drücken heißt belegen oder lösen.** Freie Projekttaste: das vordere Fenster (jede App) wird ein neues Projekt. Belegte: Auswahl am Display mit dem Rad (vorderes Fenster dazu, Projekt beenden, beenden und Programme schließen). Freier Agent: bekommt das vordere Fenster. Belegter: entkoppeln. Beenden heißt: Timer stoppen, Taste frei, Fenster und Agents vergessen; Projekt und Zeiten bleiben.
+- **Agents gehören zu einem Projekt.** Jedes Projekt hat eigene A1 bis A4, die Projekttaste holt sie mit nach vorn. Freie Agents leuchten nicht, wie freie Projekttasten.
+- **Modell-Taste:** kurz ein neues VS-Code-Fenster im ersten Ordner des aktiven Projekts, lang die Modellwahl.
+- **Fenster per Titel:** Die App findet Fenster über AppleScript und System Events am Titel, bei VS Code auch am Ordner. Fenster auf anderen Schreibtischen über das Fenster-Menü der App, Claude-Sitzungen in Tabs über die Editor-Liste von VS Code („edt “, kurz über die Zwischenablage). Ändert sich ein Titel ganz, muss man neu zuordnen. Eine stabile Kennung für Fenster gibt macOS nicht her.
+- **Bedienungshilfen und Signatur:** Ohne die Freigabe liefert macOS keine Fenstertitel, die App meldet das am Display statt leere Fenster zu speichern. Ad-hoc signierte Builds verlieren die Freigabe bei jedem Update, darum signiert `scripts/install-local.sh` mit einem lokalen Zertifikat, falls vorhanden (COMPANION.md).
+- **Farben** für Agents und untere Tasten stellt man in der App ein (Firmware 0.7.0 nimmt sie über `fkeys` an), Projekte behalten ihre Projektfarbe.
+
+## 2026-11-29: LED-Reihenfolge und Helligkeit am Gerät festgelegt
+
+- **Reihenfolge wie verdrahtet:** Die 14 Tasten-LEDs hängen in Schlangenlinie an GPIO 47: A1, A2, P1, P2, P3, P6, P5, P4, A4, A3, Bestätigen, Pausieren, Abbrechen, Modell. Statt die Kabel umzulöten, kennt die Firmware die Plätze über eine Tabelle in `config.h`. Der Ring ist noch nicht angeschlossen und kommt ans Ende (14 bis 25).
+- **70 % statt 20 %:** 20 % war am Gerät zu dunkel. Sicher bleibt es durch die zweite Grenze: FastLED begrenzt die LEDs auf 400 mA und dimmt alle gleichmäßig, wenn es mehr würde. Die 14 Tasten-LEDs in ihren Farben brauchen bei 70 % etwa 280 mA. Mit dem Ring greift die Bremse bei viel Weiß. Ersetzt die 20-%-Grenze aus FIRMWARE.md und dem Eintrag zum Strom vom 25.11.
+- **`leds` relativ zur Grenze:** So bleibt der Regler in der Mac-App über die ganze Breite nutzbar. 100 % sind 70 %.
+- **Untere Tasten 70 % statt 40 %** der Helligkeit: Bei 40 % sahen die Farben blass aus, Gelb wirkte wie Orange.
+- **Satte LED-Farben statt Bildschirmpalette** für die unteren Tasten, dazu FastLED-Farbkorrektur `TypicalLEDStrip` für alle LEDs. Mit `#22C55E` und Co. sah Grün hellblau und Rot pink aus, weil Grün und Blau der WS2812B viel heller leuchten als Rot.
+- **Kein Pegelwandler eingebaut:** Die erste LED bekommt das 3,3-V-Signal direkt vom ESP, mit 220 Ω in der Leitung. Das reicht im Moment. Der 74AHCT125 aus der Planung bleibt empfohlen, falls A1 unzuverlässig wird.
+
 ## 2026-11-29: Kein Dock, der Stick steckt am MacBook
 
 - **Der Sicherheitsschlüssel steckt an einer eigenen Buchse am MacBook**, nicht mehr in einem Dock am Leitstand. Der Kostenaufwand für das Dock (Mechanik, Platz im Gehäuse, zwei LEDs mit Verdrahtung) stand in keinem Verhältnis zu seiner Funktion: Der Stick war nie mit dem ESP verbunden, das Dock wäre nur eine Ablage mit Anzeige gewesen.

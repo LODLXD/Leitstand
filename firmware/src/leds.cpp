@@ -10,16 +10,16 @@ constexpr uint32_t kFlashMs = 300;
 constexpr uint32_t kPulsePeriodMs = 1500;
 // "blink": hard on/off, faster than a pulse, for errors
 constexpr uint32_t kBlinkPeriodMs = 500;
-// "Dimmed" LEDs (function keys) at 40 % of the allowed level
+// "Dimmed" LEDs (mode "dim") at 40 % of the allowed level
 constexpr uint8_t kDimPercent = 40;
+// The bottom keys stay a little below the others so they do not compete with
+// agents and slots, but bright enough to tell their colours apart (checked on
+// the device, 2026-11-29: 40 % looked washed out, yellow read as orange)
+constexpr uint8_t kFkeyPercent = 70;
 // Offline: ring at 5 % white, independent of the brightness setting
 constexpr uint8_t kOfflineLevel = 13;
 
 constexpr uint32_t kWhite = 0xFFFFFF;
-constexpr uint32_t kBlue = 0x3B82F6;
-constexpr uint32_t kGreen = 0x22C55E;
-constexpr uint32_t kRed = 0xEF4444;
-constexpr uint32_t kYellow = 0xEAB308;
 
 Rgb scaled(uint32_t rgb, uint16_t level) {
   // level 0..255 scales the colour; level never exceeds the hard cap
@@ -69,14 +69,15 @@ void Animator::apply(const State& state, uint32_t now) {
   for (size_t i = 0; i < kSlotCount; ++i) slots_[i] = state.slots[i];
   for (size_t i = 0; i < kAgentCount; ++i) agents_[i] = state.agents[i];
   fkeys_ = state.fkeys;
+  for (size_t i = 0; i < kFkeyCount; ++i) fkeyColors_[i] = state.fkeyColors[i];
   hasState_ = true;
 }
 
 void Animator::setBrightnessPercent(int percent) {
   if (percent < 0) percent = 0;
   if (percent > 100) percent = 100;
-  const int level = percent * 255 / 100;
-  scale_ = static_cast<uint8_t>(level < config::LED_MAX_BRIGHTNESS ? level : config::LED_MAX_BRIGHTNESS);
+  // Relative to the cap, so the whole slider in the Mac app stays usable
+  scale_ = static_cast<uint8_t>(percent * config::LED_MAX_BRIGHTNESS / 100);
 }
 
 void Animator::compute(uint32_t now, Rgb out[config::LED_COUNT]) const {
@@ -84,7 +85,7 @@ void Animator::compute(uint32_t now, Rgb out[config::LED_COUNT]) const {
 
   if (offline_) {
     // Stale agent states would mislead, so only the dimmed ring stays on
-    for (uint8_t i = 0; i < 12; ++i) out[config::LED_RING_FIRST + i] = scaled(kWhite, kOfflineLevel);
+    for (uint8_t i = 0; i < config::LED_RING_COUNT; ++i) out[config::LED_RING_FIRST + i] = scaled(kWhite, kOfflineLevel);
     return;
   }
   if (!hasState_) return;
@@ -99,17 +100,16 @@ void Animator::compute(uint32_t now, Rgb out[config::LED_COUNT]) const {
   } else if (ringMode_ == RingMode::Solid) {
     ring = scaled(ringColor_, scale_);
   }
-  for (uint8_t i = 0; i < 12; ++i) out[config::LED_RING_FIRST + i] = ring;
+  for (uint8_t i = 0; i < config::LED_RING_COUNT; ++i) out[config::LED_RING_FIRST + i] = ring;
 
   // Slots and agents: colour and mode come from the Mac
-  for (uint8_t i = 0; i < kSlotCount; ++i) out[config::LED_SLOT_FIRST + i] = lightColor(slots_[i], scale_, now);
-  for (uint8_t i = 0; i < kAgentCount; ++i) out[config::LED_AGENT_FIRST + i] = lightColor(agents_[i], scale_, now);
+  for (uint8_t i = 0; i < kSlotCount; ++i) out[config::LED_SLOT[i]] = lightColor(slots_[i], scale_, now);
+  for (uint8_t i = 0; i < kAgentCount; ++i) out[config::LED_AGENT[i]] = lightColor(agents_[i], scale_, now);
 
   // Bottom keys: confirm, cancel, pause, model
   if (fkeys_) {
-    const uint16_t dim = scale_ * kDimPercent / 100;
-    const uint32_t colors[] = {kGreen, kRed, kYellow, kBlue};
-    for (uint8_t i = 0; i < 4; ++i) out[config::LED_FKEY_FIRST + i] = scaled(colors[i], dim);
+    const uint16_t dim = scale_ * kFkeyPercent / 100;
+    for (uint8_t i = 0; i < kFkeyCount; ++i) out[config::LED_FKEY[i]] = scaled(fkeyColors_[i], dim);
   }
 }
 

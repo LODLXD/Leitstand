@@ -6,8 +6,9 @@ use std::collections::HashMap;
 
 use serde_json::{Value, json};
 
+use crate::colors::Colors;
 use crate::protocol::{Event, Key, Press};
-use crate::store::Project;
+use crate::store::{AGENTS, Agent, Project, SLOTS};
 use crate::time::{clock, hours};
 
 pub const MODELS: [&str; 4] = ["Haiku 5.5", "Sonnet 5.5", "Opus 5.5", "Fable 5.2"];
@@ -21,7 +22,13 @@ pub enum View {
     Main,
     Preview,
     Mode,
+    /// Long press on a project key: add a window or end the project
+    Close,
 }
+
+/// Choices in the close view, in this order on the display.
+pub const CLOSE_CHOICES: [&str; 4] =
+    ["Vorderes Fenster dazu", "Projekt beenden", "Beenden + Programme zu", "Abbrechen"];
 
 /// What the app has to do after an event.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,8 +41,24 @@ pub enum Effect {
     SetModel(usize),
     Beep(&'static str),
     OpenWindow,
-    /// A project key (1 to 6) was pressed in the main view.
-    Button(u8),
+    /// Long press on a free project key: the frontmost window becomes a new
+    /// project on this key.
+    NewProject(u8),
+    /// Add the frontmost window to this project.
+    AddWindow(i64),
+    /// Stop its timer, free its key, forget its windows and agents; with
+    /// `close` also close those windows.
+    EndProject { id: i64, close: bool },
+    /// Long press on an agent key with a window: let go of it.
+    ClearAgent(u8),
+    /// Model key: a new VS Code window, in the active project's folder.
+    NewWindow,
+    /// Agent key: bring its VS Code window to the front.
+    FocusAgent(u8),
+    /// Long press on an agent key: give it the frontmost VS Code window.
+    AssignAgent(u8),
+    /// Bring all agent windows of this project to the front.
+    FocusProject(i64),
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -54,8 +77,13 @@ pub struct Snapshot<'a> {
     pub model: usize,
     /// unix seconds
     pub now: i64,
-    /// LEDs of the six project keys, already worked out by the controller.
-    pub slot_leds: &'a [Value],
+    /// Project per key P1..P6
+    pub slots: &'a [Option<i64>; SLOTS as usize],
+    /// VS Code window per key A1..A4 of the active project
+    pub agents: &'a [Option<Agent>; AGENTS as usize],
+    pub colors: &'a Colors,
+    /// Short feedback for the footer, e.g. after assigning an agent
+    pub notice: Option<&'a str>,
 }
 
 impl Snapshot<'_> {
@@ -74,6 +102,9 @@ pub struct Engine {
     sel: usize,
     last_turn_ms: u64,
     model_sel: usize,
+    /// Project the close view is about, and the highlighted choice
+    close_id: i64,
+    close_sel: usize,
 }
 
 impl Default for Engine {
@@ -84,7 +115,7 @@ impl Default for Engine {
 
 impl Engine {
     pub fn new() -> Self {
-        Self { view: View::Main, sel: 0, last_turn_ms: 0, model_sel: 0 }
+        Self { view: View::Main, sel: 0, last_turn_ms: 0, model_sel: 0, close_id: 0, close_sel: 0 }
     }
 
     pub fn view(&self) -> View {
@@ -111,11 +142,48 @@ impl Engine {
                 }
             }
             (View::Main, Event::KnobPress(Press::Long)) => out.push(Effect::OpenWindow),
-            (View::Main, Event::Key(Key::Slot(n), Press::Short)) => out.push(Effect::Button(*n)),
-            (View::Main, Event::Key(Key::Slot(_), Press::Long)) => out.push(Effect::OpenWindow),
             (View::Main, Event::Key(Key::Model, Press::Short)) => {
+                out.push(Effect::NewWindow);
+                out.push(Effect::Beep("click"));
+            }
+            (View::Main, Event::Key(Key::Model, Press::Long)) => {
                 self.view = View::Mode;
                 self.model_sel = snap.model.min(MODELS.len() - 1);
+            }
+
+            // --- project and agent keys, also while the list is open ---
+            (View::Main | View::Preview, Event::Key(Key::Slot(n), press)) => {
+                self.view = View::Main;
+                let project = snap.slots.get(*n as usize - 1).copied().flatten();
+                match (project, press) {
+                    (Some(id), Press::Short) if Some(id) == snap.active => {
+                        out.push(if snap.running_since.is_some() { Effect::Stop } else { Effect::Start(id) });
+                        out.push(Effect::Beep("click"));
+                        out.push(Effect::FocusProject(id));
+                    }
+                    (Some(id), Press::Short) => {
+                        out.push(Effect::Switch(id));
+                        out.push(Effect::Beep("click"));
+                        out.push(Effect::FocusProject(id));
+                    }
+                    (Some(id), Press::Long) => {
+                        self.view = View::Close;
+                        self.close_id = id;
+                        self.close_sel = 0;
+                    }
+                    (None, Press::Short) => out.push(Effect::Beep("double")),
+                    (None, Press::Long) => out.push(Effect::NewProject(*n)),
+                }
+            }
+            (View::Main | View::Preview, Event::Key(Key::Agent(n), press)) => {
+                self.view = View::Main;
+                let assigned = snap.agents.get(*n as usize - 1).is_some_and(Option::is_some);
+                match (assigned, press) {
+                    (true, Press::Short) => out.push(Effect::FocusAgent(*n)),
+                    (false, Press::Short) => out.push(Effect::Beep("double")),
+                    (true, Press::Long) => out.push(Effect::ClearAgent(*n)),
+                    (false, Press::Long) => out.push(Effect::AssignAgent(*n)),
+                }
             }
 
             // --- project list ---
@@ -148,6 +216,27 @@ impl Engine {
             | (View::Mode, Event::Key(Key::Model, _))
             | (View::Mode, Event::Key(Key::Cancel, _)) => self.view = View::Main,
 
+            // --- end a project ---
+            (View::Close, Event::Knob(d)) => {
+                self.close_sel = (self.close_sel as i64 + *d as i64).rem_euclid(CLOSE_CHOICES.len() as i64) as usize;
+            }
+            (View::Close, Event::KnobPress(Press::Short)) | (View::Close, Event::Key(Key::Confirm, Press::Short)) => {
+                let id = self.close_id;
+                match self.close_sel {
+                    0 => out.push(Effect::AddWindow(id)),
+                    1 => out.push(Effect::EndProject { id, close: false }),
+                    2 => out.push(Effect::EndProject { id, close: true }),
+                    _ => {}
+                }
+                if self.close_sel < 3 {
+                    out.push(Effect::Beep("click"));
+                }
+                self.view = View::Main;
+            }
+            (View::Close, Event::KnobPress(Press::Long)) | (View::Close, Event::Key(Key::Cancel, _)) => {
+                self.view = View::Main;
+            }
+
             _ => {}
         }
         out
@@ -161,6 +250,19 @@ impl Engine {
 
     /// The next `state` line for the device.
     pub fn state(&self, snap: &Snapshot) -> Value {
+        let mut st = self.view_state(snap);
+        if let Some(text) = snap.notice
+            && st["view"] != "mode"
+        {
+            st["footer"] = json!(text);
+            if let Some(o) = st.as_object_mut() {
+                o.remove("notice");
+            }
+        }
+        st
+    }
+
+    fn view_state(&self, snap: &Snapshot) -> Value {
         let running = snap.running_since.is_some();
         let active = snap.active_index().map(|i| &snap.projects[i]);
         let base = |view: &str| {
@@ -172,8 +274,14 @@ impl Engine {
                     (Some(_), false) => json!({"color": STOPPED_COLOR, "mode": "pulse"}),
                     _ => json!({"color": "#000000", "mode": "off"}),
                 },
-                "fkeys": "on",
-                "slots": snap.slot_leds,
+                "fkeys": {
+                    "confirm": snap.colors.confirm,
+                    "pause": snap.colors.pause,
+                    "cancel": snap.colors.cancel,
+                    "model": snap.colors.model,
+                },
+                "slots": slot_leds(snap),
+                "agents": agent_leds(snap),
             })
         };
 
@@ -194,8 +302,7 @@ impl Engine {
                     {"text": "Woche", "right": hours(week)},
                     {"text": "Modell", "right": MODELS[snap.model.min(MODELS.len() - 1)]},
                 ]);
-                // Agents follow with C4; until then the column says so
-                st["lines"] = json!([{"text": "Keine Agents verbunden", "style": "muted", "color": "#3a4048"}]);
+                st["lines"] = agent_lines(snap);
                 st["footer"] = json!(if active.is_none() {
                     "Drehen: Projekt waehlen"
                 } else if running {
@@ -239,6 +346,24 @@ impl Engine {
                 });
                 st
             }
+            View::Close => {
+                // Shown with the list layout of the model view
+                let mut st = base("mode");
+                let p = snap.projects.iter().find(|p| p.id == self.close_id);
+                st["header"] = json!({
+                    "title": p.map(|p| p.name.as_str()).unwrap_or("Projekt"),
+                    "color": p.map(|p| p.color.as_str()).unwrap_or("#6b7178"),
+                });
+                st["lines"] = Value::Array(
+                    CLOSE_CHOICES
+                        .iter()
+                        .enumerate()
+                        .map(|(i, c)| json!({"text": c, "style": if i == self.close_sel { "active" } else { "normal" }}))
+                        .collect(),
+                );
+                st["footer"] = json!("Rad: waehlen - Druecken: ok - Abbrechen");
+                st
+            }
             View::Mode => {
                 let mut st = base("mode");
                 st["header"] = json!({"title": "Modell waehlen", "color": "#3b82f6"});
@@ -253,6 +378,54 @@ impl Engine {
                 st
             }
         }
+    }
+}
+
+/// P1..P6 in their project's colour: bright for the active project (pulsing
+/// while its timer is stopped), dimmed for the others, off when free.
+fn slot_leds(snap: &Snapshot) -> Value {
+    let running = snap.running_since.is_some();
+    snap.slots
+        .iter()
+        .map(|slot| match slot.and_then(|id| snap.projects.iter().find(|p| p.id == id)) {
+            Some(p) if Some(p.id) == snap.active => {
+                json!({"color": p.color, "mode": if running { "on" } else { "pulse" }})
+            }
+            Some(p) => json!({"color": p.color, "mode": "dim"}),
+            None => json!({"color": "#000000", "mode": "off"}),
+        })
+        .collect()
+}
+
+/// A1..A4 in their colour while they have a window, off without one, like
+/// free project keys. States from Claude Code follow with C4.
+fn agent_leds(snap: &Snapshot) -> Value {
+    snap.agents
+        .iter()
+        .zip(&snap.colors.agents)
+        .map(|(agent, color)| match agent {
+            Some(_) => json!({"color": color, "mode": "on"}),
+            None => json!({"color": "#000000", "mode": "off"}),
+        })
+        .collect()
+}
+
+/// Right column of the main view: the agents with their windows.
+fn agent_lines(snap: &Snapshot) -> Value {
+    let rows: Vec<Value> = snap
+        .agents
+        .iter()
+        .zip(&snap.colors.agents)
+        .enumerate()
+        .filter_map(|(i, (agent, color))| {
+            agent.as_ref().map(|a| json!({"text": format!("A{} {}", i + 1, a.workspace), "style": "normal", "color": color}))
+        })
+        .collect();
+    if rows.is_empty() {
+        json!([{"text": "Lang auf A1-A4: Fenster", "style": "muted", "color": "#3a4048"},
+               {"text": "aus VS Code zuweisen", "style": "muted", "color": "#3a4048"}])
+    } else {
+        Value::Array(rows)
     }
 }
 
@@ -273,13 +446,32 @@ mod tests {
         totals: HashMap<i64, Totals>,
         active: Option<i64>,
         running_since: Option<i64>,
+        slots: [Option<i64>; 6],
+        agents: [Option<Agent>; 4],
+        colors: Colors,
+        notice: Option<String>,
     }
 
     impl Fixture {
         fn new() -> Self {
             let mut totals = HashMap::new();
             totals.insert(1, Totals { today: 6127, week: 67_200 });
-            Self { projects: projects(), totals, active: Some(1), running_since: Some(1000) }
+            Self {
+                projects: projects(),
+                totals,
+                active: Some(1),
+                running_since: Some(1000),
+                slots: [Some(1), Some(2), Some(3), None, None, None],
+                agents: [Some(Agent {
+                    n: 1,
+                    app: "com.microsoft.VSCode".into(),
+                    title: "a — leitstand".into(),
+                    workspace: "leitstand".into(),
+                    assigned_at: 0,
+                }), None, None, None],
+                colors: Colors::default(),
+                notice: None,
+            }
         }
         fn snap(&self) -> Snapshot<'_> {
             Snapshot {
@@ -289,7 +481,10 @@ mod tests {
                 totals: &self.totals,
                 model: 2,
                 now: 1600,
-                slot_leds: &[],
+                slots: &self.slots,
+                agents: &self.agents,
+                colors: &self.colors,
+                notice: self.notice.as_deref(),
             }
         }
     }
@@ -356,13 +551,16 @@ mod tests {
     fn model_selection() {
         let f = Fixture::new();
         let mut e = Engine::new();
-        e.handle(&Event::Key(Key::Model, Press::Short), &f.snap(), 0);
+        // short opens a VS Code window, long the model list
+        assert_eq!(e.handle(&Event::Key(Key::Model, Press::Short), &f.snap(), 0), [Effect::NewWindow, Effect::Beep("click")]);
+        assert_eq!(e.view(), View::Main);
+        e.handle(&Event::Key(Key::Model, Press::Long), &f.snap(), 0);
         assert_eq!(e.view(), View::Mode);
         e.handle(&Event::Knob(1), &f.snap(), 0);
         assert_eq!(e.state(&f.snap())["lines"][3]["style"], "active");
         assert_eq!(e.handle(&Event::KnobPress(Press::Short), &f.snap(), 0)[0], Effect::SetModel(3));
         // pressing the model key again cancels
-        e.handle(&Event::Key(Key::Model, Press::Short), &f.snap(), 0);
+        e.handle(&Event::Key(Key::Model, Press::Long), &f.snap(), 0);
         e.handle(&Event::Key(Key::Model, Press::Short), &f.snap(), 0);
         assert_eq!(e.view(), View::Main);
     }
@@ -403,18 +601,91 @@ mod tests {
     }
 
     #[test]
-    fn project_keys_only_act_in_the_main_view() {
+    fn project_keys_switch_toggle_and_open_the_app() {
+        let mut f = Fixture::new();
+        let mut e = Engine::new();
+        // P2 is another project: switch to it, its timer starts, its windows come up
+        assert_eq!(
+            e.handle(&Event::Key(Key::Slot(2), Press::Short), &f.snap(), 0),
+            [Effect::Switch(2), Effect::Beep("click"), Effect::FocusProject(2)]
+        );
+        // P1 is the active, running project: stop, then start again
+        assert_eq!(e.handle(&Event::Key(Key::Slot(1), Press::Short), &f.snap(), 0)[0], Effect::Stop);
+        f.running_since = None;
+        assert_eq!(e.handle(&Event::Key(Key::Slot(1), Press::Short), &f.snap(), 0)[0], Effect::Start(1));
+        // free key: beep, long makes the front window a project
+        assert_eq!(e.handle(&Event::Key(Key::Slot(5), Press::Short), &f.snap(), 0), [Effect::Beep("double")]);
+        assert_eq!(e.handle(&Event::Key(Key::Slot(5), Press::Long), &f.snap(), 0), [Effect::NewProject(5)]);
+        // also while the list is open, which then closes
+        e.handle(&Event::Knob(1), &f.snap(), 0);
+        assert_eq!(e.handle(&Event::Key(Key::Slot(2), Press::Short), &f.snap(), 0)[0], Effect::Switch(2));
+        assert_eq!(e.view(), View::Main);
+    }
+
+    #[test]
+    fn long_press_on_a_project_offers_window_end_and_close() {
         let f = Fixture::new();
         let mut e = Engine::new();
-        assert_eq!(e.handle(&Event::Key(Key::Slot(3), Press::Short), &f.snap(), 0), [Effect::Button(3)]);
-        assert_eq!(e.handle(&Event::Key(Key::Slot(3), Press::Long), &f.snap(), 0), [Effect::OpenWindow]);
-        e.handle(&Event::Knob(1), &f.snap(), 0);
-        assert!(e.handle(&Event::Key(Key::Slot(3), Press::Short), &f.snap(), 0).is_empty());
+        assert!(e.handle(&Event::Key(Key::Slot(3), Press::Long), &f.snap(), 0).is_empty());
+        let st = e.state(&f.snap());
+        assert_eq!((st["view"].as_str(), st["header"]["title"].as_str()), (Some("mode"), Some("SQL Datenbank")));
+        assert_eq!(st["lines"][0]["style"], "active");
+        // first choice: add the front window
+        assert_eq!(e.handle(&Event::KnobPress(Press::Short), &f.snap(), 0), [Effect::AddWindow(3), Effect::Beep("click")]);
+        assert_eq!(e.view(), View::Main);
+        // two steps on: end and close the programs
+        e.handle(&Event::Key(Key::Slot(3), Press::Long), &f.snap(), 0);
+        e.handle(&Event::Knob(2), &f.snap(), 0);
+        assert_eq!(e.handle(&Event::KnobPress(Press::Short), &f.snap(), 0)[0], Effect::EndProject { id: 3, close: true });
+        // cancel: nothing happens
+        e.handle(&Event::Key(Key::Slot(3), Press::Long), &f.snap(), 0);
+        e.handle(&Event::Knob(-1), &f.snap(), 0);
+        assert!(e.handle(&Event::KnobPress(Press::Short), &f.snap(), 0).is_empty(), "last choice is Abbrechen");
+        e.handle(&Event::Key(Key::Slot(3), Press::Long), &f.snap(), 0);
+        assert!(e.handle(&Event::Key(Key::Cancel, Press::Short), &f.snap(), 0).is_empty());
+        assert_eq!(e.view(), View::Main);
+    }
+
+    #[test]
+    fn agent_keys_focus_and_assign_windows() {
+        let f = Fixture::new();
+        let mut e = Engine::new();
+        assert_eq!(e.handle(&Event::Key(Key::Agent(1), Press::Short), &f.snap(), 0), [Effect::FocusAgent(1)]);
+        assert_eq!(e.handle(&Event::Key(Key::Agent(2), Press::Short), &f.snap(), 0), [Effect::Beep("double")]);
+        assert_eq!(e.handle(&Event::Key(Key::Agent(2), Press::Long), &f.snap(), 0), [Effect::AssignAgent(2)]);
+        // long on an agent with a window lets go of it
+        assert_eq!(e.handle(&Event::Key(Key::Agent(1), Press::Long), &f.snap(), 0), [Effect::ClearAgent(1)]);
+    }
+
+    #[test]
+    fn key_leds_show_projects_agents_and_colours() {
+        let mut f = Fixture::new();
+        let st = Engine::new().state(&f.snap());
+        assert_eq!(st["slots"][0], json!({"color": "#22c55e", "mode": "on"}), "active project");
+        assert_eq!(st["slots"][1]["mode"], "dim");
+        assert_eq!(st["slots"][3]["mode"], "off", "free key");
+        assert_eq!(st["agents"][0], json!({"color": "#00d5ff", "mode": "on"}));
+        assert_eq!(st["agents"][1]["mode"], "off", "no window: dark like a free project key");
+        assert_eq!(st["fkeys"]["pause"], "#ffa000");
+        assert_eq!(st["lines"][0]["text"], "A1 leitstand");
+        f.running_since = None;
+        assert_eq!(Engine::new().state(&f.snap())["slots"][0]["mode"], "pulse", "stopped timer");
+        f.notice = Some("A2 zugewiesen".into());
+        assert_eq!(Engine::new().state(&f.snap())["footer"], "A2 zugewiesen");
     }
 
     #[test]
     fn without_projects_nothing_breaks() {
-        let f = Fixture { projects: vec![], totals: HashMap::new(), active: None, running_since: None };
+        let f = Fixture {
+            projects: vec![],
+            totals: HashMap::new(),
+            active: None,
+            running_since: None,
+            slots: [None; 6],
+            agents: Default::default(),
+            colors: Colors::default(),
+            notice: None,
+        };
         let mut e = Engine::new();
         assert!(e.handle(&Event::Knob(1), &f.snap(), 0).is_empty());
         assert!(e.handle(&Event::KnobPress(Press::Short), &f.snap(), 0).is_empty());

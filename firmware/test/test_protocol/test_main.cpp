@@ -94,6 +94,18 @@ void test_missing_fields_get_defaults_not_old_values() {
   TEST_ASSERT_EQUAL(static_cast<int>(LightMode::Off), static_cast<int>(state.agents[0].mode));
 }
 
+void test_fkeys_take_colours_or_on() {
+  State state;
+  resetState(state);
+  protocol::parseLine("{\"cmd\":\"state\",\"fkeys\":{\"pause\":\"#123456\",\"cancel\":\"nope\"}}", state);
+  TEST_ASSERT_TRUE(state.fkeys);
+  TEST_ASSERT_EQUAL_HEX32(0x123456, state.fkeyColors[2]);
+  TEST_ASSERT_EQUAL_HEX32(kFkeyDefaultColors[1], state.fkeyColors[1]);  // broken colour keeps the default
+  protocol::parseLine("{\"cmd\":\"state\",\"fkeys\":\"on\"}", state);
+  TEST_ASSERT_TRUE(state.fkeys);
+  TEST_ASSERT_EQUAL_HEX32(kFkeyDefaultColors[2], state.fkeyColors[2]);  // a new state resets the colours
+}
+
 void test_invalid_lights_stay_off() {
   State state;
   resetState(state);
@@ -226,6 +238,7 @@ int main() {
   RUN_TEST(test_other_commands_leave_state_untouched);
   RUN_TEST(test_texts_are_converted_and_cut);
   RUN_TEST(test_beep_brightness_sound);
+  RUN_TEST(test_fkeys_take_colours_or_on);
   RUN_TEST(test_invalid_lights_stay_off);
   RUN_TEST(test_critical_only_lets_cancel_through);
   RUN_TEST(test_key_table_matches_the_layout);

@@ -14,4 +14,5 @@ void resetState(State& state) {
   for (Light& light : state.slots) light = {0, LightMode::Off};
   for (Light& light : state.agents) light = {0, LightMode::Off};
   state.fkeys = false;
+  for (size_t i = 0; i < kFkeyCount; ++i) state.fkeyColors[i] = kFkeyDefaultColors[i];
 }

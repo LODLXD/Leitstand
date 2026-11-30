@@ -81,7 +81,7 @@ Bestätigen  Pausieren  Abbrechen  Modell
 
 - Jede Taste hat einen eigenen Pin, keine Matrix. Das zweite Bein aller Tasten hängt an einer gemeinsamen Masse-Leitung, die an einen beliebigen G-Pin geht. Welches Bein an Masse kommt, ist egal; einheitlich das gleiche Bein hilft bei der Fehlersuche.
 - Keine Dioden, keine Widerstände: Die Firmware schaltet den Pull-up im Chip ein.
-- Prüfen: Mac-App beenden (sie belegt sonst die USB-Verbindung, und Slot-Tasten lösen echte Aktionen aus), dann `.venv/bin/pio device monitor` in `firmware/`. Jeder Druck ergibt genau eine Zeile, z. B. `{"evt":"key","key":"slot","n":1,"press":"short"}`, ab 0,5 s Halten `"press":"long"`.
+- Prüfen: Mac-App beenden (sie belegt sonst die USB-Verbindung, und die Tasten wechseln Projekte und Fenster), dann `.venv/bin/pio device monitor` in `firmware/`. Jeder Druck ergibt genau eine Zeile, z. B. `{"evt":"key","key":"slot","n":1,"press":"short"}`, ab 0,5 s Halten `"press":"long"`.
 
 Display-Stecker: VCC an **5 V**, GND an GND. Die UART-Pegel des Displays sind 3,3 V, also direkt verbinden, ohne Pegelwandler. TX und RX über Kreuz: Display-TX an ESP-RX (GPIO 9), Display-RX an ESP-TX (GPIO 8).
 
@@ -194,7 +194,7 @@ lib_deps =
 - Encoder per Interrupt oder schneller Abfrage, **ein Event pro Rastung**
 - Entprellung Tasten 20 ms. Kurz < 500 ms, lang ≥ 500 ms. Das Event wird beim **Loslassen** gesendet (kurz) bzw. **beim Erreichen von 500 ms** (lang, nur einmal).
 - Ungültiges JSON verwerfen, nie abstürzen. Unbekannte Felder ignorieren.
-- LED-Helligkeit **hart auf max. 20 %** begrenzen (Strombudget USB), unabhängig vom Kommando
+- LED-Helligkeit **hart auf max. 70 %** begrenzen, unabhängig vom Kommando, dazu Strombremse 400 mA (Strombudget USB). Seit 0.6.0, vorher 20 %
 
 ---
 
@@ -316,12 +316,14 @@ Die Firmware meldet nur `knob`-Events. **Was sie bewirken, entscheidet der Mac.*
 
 | Index | LEDs | Gesteuert über |
 |---|---|---|
-| 0 bis 11 | Ring ums Drehrad | `ring.color`, `ring.mode` (`solid`, `pulse`, `flash`, `off`) |
-| 12 bis 17 | Slots 1 bis 6 | `slots[]`: Farbe und Modus vom Mac |
-| 18 bis 21 | Bestätigen, Abbrechen, Pausieren, Modell | `fkeys`: `on` = feste Farben Grün/Rot/Gelb/Blau gedimmt, `off` |
-| 22 bis 25 | Agents 1 bis 4 | `agents[]`: Farbe und Modus vom Mac |
+| 0, 1 | A1, A2 | `agents[]`: Farbe und Modus vom Mac |
+| 2, 3, 4 | P1, P2, P3 | `slots[]`: Farbe und Modus vom Mac |
+| 5, 6, 7 | P6, P5, P4 (Rückweg der Schlange) | `slots[]` |
+| 8, 9 | A4, A3 | `agents[]` |
+| 10 bis 13 | Bestätigen, Pausieren, Abbrechen, Modell (von links) | `fkeys`: `on` = feste, satte LED-Farben Grün/Gelb/Rot/Blau (`#00FF00`, `#FFA000`, `#FF0000`, `#0000FF`), oder Farben pro Taste vom Mac (seit 0.7.0), immer mit 70 % der Helligkeit; `off` |
+| 14 bis 25 | Ring ums Drehrad (noch nicht angeschlossen) | `ring.color`, `ring.mode` (`solid`, `pulse`, `flash`, `off`) |
 
-Die Agent-LEDs hängen am Ende der Kette. Bis 0.4.0 lagen davor noch 2 Dock-LEDs (22 und 23), seit 0.5.0 rücken die Agents auf 22 bis 25. Modi für `agents` und `slots`: `off`, `dim` (40 %), `on`, `pulse`, `blink` (0,5 s an/aus). Jeder Agent hat eine feste Farbe, sein Zustand steckt im Modus (Vorgabe in `docs/PROTOCOL.md`).
+So ist die Kette seit 29.11.2026 verdrahtet und am Gerät geprüft: in Schlangenlinie unter den Tasten, Daten an GPIO 47 über 220 Ω, ohne Pegelwandler. Die Zuordnung steht nur in `config.h` (`LED_AGENT`, `LED_SLOT`, `LED_FKEY`, `LED_RING_FIRST`), ein Test prüft, dass jeder Platz genau einmal vergeben ist. Bis 0.5.0 lagen die LEDs in festen Blöcken (Ring, Slots, untere Tasten, Agents). Modi für `agents` und `slots`: `off`, `dim` (40 %), `on`, `pulse`, `blink` (0,5 s an/aus). Jeder Agent hat eine feste Farbe, sein Zustand steckt im Modus (Vorgabe in `docs/PROTOCOL.md`).
 
 `pulse` = Sinus, Periode 1,5 s. `flash` = einmal kurz aufleuchten (300 ms), dann zurück.
 
@@ -352,7 +354,7 @@ Immer ein Meilenstein nach dem anderen. Jeder endet mit einem Commit (Convention
 - Abnahme: Jede Taste und jede Rastung erzeugt genau ein Event im Serial-Monitor. Drehrichtung stimmt (im Uhrzeigersinn = +1).
 
 **M3: LEDs und Piepser**
-- Kette mit 26 LEDs, Helligkeitsgrenze, `pulse`/`flash`, drei Tonmuster
+- Kette mit 26 LEDs (14 an den Tasten verdrahtet und geprüft, Ring offen), Helligkeitsgrenze, `pulse`/`flash`, drei Tonmuster
 - Abnahme: Testmuster läuft durch alle LEDs. Strom bei Weiß unter 0,4 A.
 
 **M4: Protokoll und Ansichten**

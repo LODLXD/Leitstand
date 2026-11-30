@@ -6,7 +6,7 @@
 ![Arduino](https://img.shields.io/badge/Framework-Arduino-22C55E)
 ![Display](https://img.shields.io/badge/Display-DWIN_480%C3%97272-22C55E)
 ![Mac-App](https://img.shields.io/badge/Mac--App-Tauri_%C2%B7_Rust_%C2%B7_React-22C55E)
-![Tests](https://img.shields.io/badge/Tests-76_Firmware_%C2%B7_48_Mac--App-22C55E)
+![Tests](https://img.shields.io/badge/Tests-80_Firmware_%C2%B7_57_Mac--App-22C55E)
 
 > **In short (English):** A desk control panel for the Mac: an ESP32-S3 with a 4.3" DWIN display, a rotary knob, 14 mechanical keys and 26 LEDs. It shows the current project, its time and the state of up to four AI agents, and sends every key press to the Mac over USB. All logic lives in a small menu bar app (Tauri, Rust core, React UI) that tracks time per project, runs the project keys and keeps everything local. Documentation is in German.
 
@@ -61,16 +61,18 @@ Das ganze Protokoll steht in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 
 ![Mac-App, Ansicht Heute: laufendes Projekt mit großer Uhr, Zeitstrahl des Tages und Liste der Projekte](docs/screenshots/app-heute.png)
 
-| Kalender | Statistik | Projekte |
+| Kalender | Statistik | Tasten |
 |---|---|---|
-| ![Monat mit Stunden pro Tag, darunter der Tag als Zeitstrahl](docs/screenshots/app-kalender.png) | ![Anteile der Projekte als Ring und Rangliste, darunter der Verlauf pro Tag](docs/screenshots/app-statistik.png) | ![Name, Farbe, Ordner und die sechs Tasten eines Projekts](docs/screenshots/app-projekte.png) |
+| ![Monat mit Stunden pro Tag, darunter der Tag als Zeitstrahl](docs/screenshots/app-kalender.png) | ![Anteile der Projekte als Ring und Rangliste, darunter der Verlauf pro Tag](docs/screenshots/app-statistik.png) | ![Die 14 Tasten wie am Gerät: Agents mit ihren Fenstern, Projekte auf P1 bis P6, Farben der unteren Tasten](docs/screenshots/app-tasten.png) |
 
-<sub>Screenshots mit erfundenen Demo-Daten. Version 0.1.0, noch nicht veröffentlicht.</sub>
+<sub>Screenshots mit erfundenen Demo-Daten. Version 0.2.0, noch nicht veröffentlicht.</sub>
 
 - **Zeiterfassung wie mit einem Buzzer:** Drehrad wählt das Projekt, Drücken startet und stoppt. Gerät, Fenster und Menüleiste zeigen dieselbe Zeit.
 - **Kalender** mit Monatsübersicht und Zeitstrahl von 0 bis 24 Uhr, Einträge nachtragen und korrigieren.
 - **Statistik** für Woche, Monat, Jahr, gesamt oder einen eigenen Zeitraum: Anteile pro Projekt als Ring und Rangliste, Verlauf pro Tag oder Monat. Archivierte Projekte zählen mit.
-- **Projekte** mit Farbe, Ordnern und sechs frei belegbaren Tasten: Ordner oder Adresse öffnen, Befehl ausführen, Dienst ein- und ausschalten, Status prüfen (z. B. CI).
+- **Projekttasten P1 bis P6:** ein Druck wechselt das Projekt und holt seine Fenster nach vorn, egal aus welcher App. Lang drücken macht das vordere Fenster zum Projekt oder beendet es, auf Wunsch samt Programmen.
+- **Agents A1 bis A4 je Projekt:** lang drücken gibt einem Agent das vordere Fenster, etwa eine Claude-Sitzung in VS Code (auch einen Tab), kurz drücken holt es zurück. Die Modell-Taste öffnet ein neues VS-Code-Fenster im Projektordner.
+- **Farben für alle Tasten** in der App einstellbar, die LEDs leuchten nur, wo etwas belegt ist.
 - **Ehrliche Zeiten:** Schläft der Mac, stoppt der Timer beim Einschlafen und fragt danach. Ein Tag zählt bis 4 Uhr früh. Nach einem Absturz fehlen höchstens 5 Sekunden.
 - **Lokal:** eine SQLite-Datei auf dem Mac, kein Konto, keine Cloud, keine Schrift oder Daten aus dem Netz.
 - **Zugänglich:** alle Bedienelemente mit Namen für VoiceOver, heller und dunkler Modus.
@@ -83,8 +85,8 @@ Aufbau, Bauen und Signieren: [docs/COMPANION.md](docs/COMPANION.md).
 |---|---|
 | Mikrocontroller | ESP32-S3-DevKitC-1 N16R8 (16 MB Flash, 8 MB PSRAM) |
 | Display | DWIN DMT48270C043_04WN aus dem Ender 3 V2, 4,3", 480 × 272, per UART |
-| Eingaben | Drehrad mit Drucktaster, 4 Agent-Tasten, 6 belegbare Tasten, Bestätigen, Abbrechen, Pausieren, Modell |
-| LEDs | 26 × WS2812B (Ring, Slots, Funktionstasten, Agent-Tasten), max. 20 % Helligkeit |
+| Eingaben | Drehrad mit Drucktaster, 4 Agent-Tasten, 6 Projekttasten, Bestätigen, Abbrechen, Pausieren, Modell |
+| LEDs | 26 × WS2812B (Ring, Slots, Funktionstasten, Agent-Tasten), max. 70 % Helligkeit, Strombremse 400 mA |
 | Ton | Piepser auf der Display-Platine |
 | Verbindung | natives USB des S3 (Buchse "USB") |
 

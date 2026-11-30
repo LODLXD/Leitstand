@@ -2,6 +2,21 @@
 
 Alle wichtigen Änderungen an der Firmware. Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [SemVer](https://semver.org/lang/de/). Die Version oben muss mit `FW_VERSION` in `firmware/src/version.h` übereinstimmen, sonst bricht die CI ab.
 
+## [0.7.0] - 2026-11-30
+
+### Hinzugefügt
+
+- `fkeys` nimmt auch Farben pro Taste an (`{"confirm":"#00ff00","pause":…,"cancel":…,"model":…}`), damit sie sich in der Mac-App einstellen lassen. `"on"` zeigt weiter die festen Farben, Protokoll bleibt 2
+
+## [0.6.0] - 2026-11-29
+
+### Geändert
+
+- **LED-Reihenfolge wie verdrahtet:** Die Kette läuft in Schlangenlinie unter den Tasten (A1 A2 P1 P2 P3 P6 P5 P4 A4 A3, dann Bestätigen, Pausieren, Abbrechen, Modell). Eine Tabelle in `config.h` ordnet jede Taste ihrem Platz zu, der Ring kommt ans Ende (14 bis 25). Am Gerät mit allen 14 Tasten geprüft
+- **Heller:** Obergrenze 70 % statt 20 %, am Gerät festgelegt. `leds` im Kommando `brightness` gilt jetzt relativ zu dieser Grenze, 100 % in der Mac-App sind 70 %. Die Strombremse von 400 mA bleibt
+- Die vier unteren Tasten leuchten mit 70 % der Helligkeit statt 40 % und in satten LED-Farben (reines Grün, Gelb, Rot, Blau). Die Bildschirmfarben wirkten auf den LEDs falsch: Grün sah hellblau aus, Rot pink
+- Farbkorrektur von FastLED (`TypicalLEDStrip`) für alle LEDs, damit auch die Farben vom Mac stimmen
+
 ## [0.5.0] - 2026-11-29
 
 ### Entfernt

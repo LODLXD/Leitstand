@@ -1,25 +1,23 @@
-// Leitstand Mac app: menu bar, window, the USB link to the device and the
-// project keys. Everything that decides something lives in leitstand-core;
+// Leitstand Mac app: menu bar, window, the USB link to the device and what
+// the keys do on the Mac. Everything that decides something lives in leitstand-core;
 // this file only moves bytes, runs threads and wires up Tauri.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-mod actions;
+mod mac;
 
 use std::io::{ErrorKind, Read, Write};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use leitstand_core::buttons::{Button, Preset};
-use leitstand_core::controller::{ActionRequest, Calendar, Controller, DeviceSettings, Overview, ProjectDetail};
+use leitstand_core::colors::Colors;
+use leitstand_core::controller::{Calendar, Controller, DeviceSettings, MacRequest, Overview, ProjectDetail, WindowRef};
 use leitstand_core::store::{Project, Store};
 use leitstand_core::time::clock;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{AppHandle, Manager, State, WindowEvent};
-
-use actions::Runner;
+use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 
 const TRAY_ID: &str = "leitstand";
 /// Keep the device "online": it shows "Nicht verbunden" after 5 s silence.
@@ -83,9 +81,9 @@ fn check_project(name: &str, color: &str) -> Res<()> {
 }
 
 #[tauri::command]
-fn add_project(state: State<Shared>, name: String, color: String) -> Res<i64> {
+fn add_project(state: State<Shared>, name: String, color: String, slot: Option<u8>) -> Res<i64> {
     check_project(&name, &color)?;
-    state.lock().add_project(name.trim(), &color).map_err(err)
+    state.lock().add_project(name.trim(), &color, slot).map_err(err)
 }
 
 #[tauri::command]
@@ -135,36 +133,41 @@ fn remove_folder(state: State<Shared>, id: i64, path: String) -> Res<()> {
 }
 
 #[tauri::command]
-fn set_button(state: State<Shared>, id: i64, button: Button) -> Res<()> {
-    state.lock().set_button(id, &button).map_err(err)
+fn set_slot(state: State<Shared>, slot: u8, project: Option<i64>) -> Res<()> {
+    state.lock().set_slot(slot, project).map_err(err)
 }
 
 #[tauri::command]
-fn clear_button(state: State<Shared>, id: i64, slot: u8) -> Res<()> {
-    state.lock().clear_button(id, slot).map_err(err)
+fn clear_agent(state: State<Shared>, n: u8) -> Res<()> {
+    state.lock().clear_agent(n).map_err(err)
+}
+
+/// "Fenster zeigen" in the window: same as a short press on the agent key.
+#[tauri::command]
+fn focus_agent(state: State<Shared>, n: u8) -> Res<()> {
+    let agent = state
+        .lock()
+        .overview(now())
+        .map_err(err)?
+        .agents
+        .get(n as usize - 1)
+        .cloned()
+        .flatten()
+        .ok_or("Dieser Agent hat noch kein Fenster.")?;
+    mac::focus_window(&WindowRef::from(&agent)).map_err(|e| {
+        log(&format!("focus A{n} {}: {e}", agent.title));
+        format!("Fenster „{}“: {e}", agent.workspace)
+    })
 }
 
 #[tauri::command]
-fn presets(state: State<Shared>) -> Vec<Preset> {
-    state.lock().presets()
-}
-
-/// Tries a key from the window, exactly as if it was pressed on the device.
-#[tauri::command]
-fn try_button(state: State<Shared>, runner: State<Runner>, id: i64, slot: u8) -> Res<()> {
-    let detail = state.lock().project_detail(id).map_err(err)?;
-    let button = detail.buttons.into_iter().find(|b| b.slot == slot).ok_or("Die Taste ist nicht belegt.")?;
-    let folder = detail.folders.into_iter().next();
-    if button.needs_folder() && folder.is_none() {
-        return Err("Erst einen Ordner verbinden: die Taste läuft im Projektordner.".into());
-    }
-    runner.run(ActionRequest { project_id: id, button, folder }, &state, state.ms());
-    Ok(())
+fn remove_window(state: State<Shared>, project: i64, app: String, title: String) -> Res<()> {
+    state.lock().remove_window(project, &app, &title).map_err(err)
 }
 
 #[tauri::command]
-fn button_output(runner: State<Runner>, id: i64, slot: u8) -> Option<String> {
-    runner.output((id, slot))
+fn set_colors(state: State<Shared>, colors: Colors) -> Res<()> {
+    state.lock().set_colors(colors).map_err(err)
 }
 
 #[tauri::command]
@@ -221,7 +224,7 @@ fn find_port() -> Option<String> {
     ports.into_iter().map(|p| p.port_name).find(|n| n.starts_with("/dev/cu.usbmodem"))
 }
 
-fn device_loop(shared: Shared, runner: Runner, app: AppHandle) {
+fn device_loop(shared: Shared, app: AppHandle) {
     loop {
         let Some(name) = find_port() else {
             thread::sleep(Duration::from_secs(1));
@@ -247,7 +250,7 @@ fn device_loop(shared: Shared, runner: Runner, app: AppHandle) {
             }
 
             let mut outgoing = Vec::new();
-            let actions;
+            let requests;
             {
                 let mut c = shared.lock();
                 while let Some(pos) = buffer.iter().position(|b| *b == b'\n') {
@@ -262,14 +265,17 @@ fn device_loop(shared: Shared, runner: Runner, app: AppHandle) {
                 }
                 c.tick(shared.ms());
                 outgoing.extend(c.take_device_lines());
-                actions = c.take_actions();
-                if c.take_open_window() {
+                requests = c.take_mac_requests();
+                if let Some(request) = c.take_window_request() {
                     show_window(&app);
+                    // The window switches to the project or the new-project form
+                    let _ = app.emit("navigate", request);
                 }
             }
-            // Outside the lock: running an action reports back through it
-            for request in actions {
-                runner.run(request, &shared, shared.ms());
+            // AppleScript takes a moment; never hold up the device loop for it
+            for request in requests {
+                let s = shared.clone();
+                thread::spawn(move || run_mac_request(request, &s));
             }
             if let Ok(state) = shared.lock().state_line(now(), shared.ms())
                 && (state != last_sent || last_sent_at.elapsed() >= STATE_EVERY)
@@ -289,14 +295,92 @@ fn device_loop(shared: Shared, runner: Runner, app: AppHandle) {
     }
 }
 
-/// Heartbeat for the running entry, status keys and the menu bar title,
+/// Where `log` writes: set once at startup.
+static LOG: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+/// A line in leitstand.log next to the database, to find out why a key did
+/// not do what it should (the app has no console). Kept small.
+fn log(line: &str) {
+    let Some(path) = LOG.get() else { return };
+    if std::fs::metadata(path).map(|m| m.len() > 200_000).unwrap_or(false) {
+        let _ = std::fs::remove_file(path);
+    }
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(f, "{} {line}", now());
+    }
+}
+
+/// Carries out a key on the Mac and reports the result to the device footer.
+fn run_mac_request(request: MacRequest, shared: &Shared) {
+    // Keys that use the frontmost window read it first, outside the lock
+    let front = || match mac::front_window() {
+        Ok(w) => {
+            log(&format!("front window: {w:?}"));
+            Ok(w)
+        }
+        Err(e) => {
+            log(&format!("front window: {e}"));
+            shared.lock().notify(&e, shared.ms());
+            Err(())
+        }
+    };
+    let report = |what: &str, r: Result<(), leitstand_core::store::Error>| {
+        if let Err(e) = r {
+            log(&format!("{what}: {e}"));
+            shared.lock().notify(&e.to_string(), shared.ms());
+        }
+    };
+    match request {
+        MacRequest::NewWindow { folder } => {
+            if let Err(e) = mac::new_window(folder.as_deref()) {
+                log(&format!("new window: {e}"));
+                shared.lock().notify(&e, shared.ms());
+            }
+        }
+        MacRequest::Focus { n, window } => {
+            if let Err(e) = mac::focus_window(&window) {
+                log(&format!("focus A{n} {}: {e}", window.title));
+                shared.lock().window_missing(n, &window.workspace, shared.ms());
+            }
+        }
+        MacRequest::FocusAll { windows } => {
+            for (title, e) in mac::focus_all(&windows) {
+                log(&format!("focus {title}: {e}"));
+            }
+        }
+        MacRequest::CloseAll { windows } => {
+            for (title, e) in mac::close_all(&windows) {
+                log(&format!("close {title}: {e}"));
+            }
+        }
+        MacRequest::Assign { n } => {
+            if let Ok(w) = front() {
+                let r = shared.lock().assign_agent(n, w.as_ref(), now(), shared.ms());
+                report("assign", r);
+            }
+        }
+        MacRequest::NewProject { slot } => {
+            if let Ok(w) = front() {
+                let r = shared.lock().project_from_window(slot, w.as_ref(), now(), shared.ms());
+                report("new project", r);
+            }
+        }
+        MacRequest::AddWindow { project } => {
+            if let Ok(w) = front() {
+                let r = shared.lock().add_window(project, w.as_ref(), now(), shared.ms());
+                report("add window", r);
+            }
+        }
+    }
+}
+
+/// Heartbeat for the running entry and the menu bar title,
 /// also without a device (the timer can run from the window alone).
-fn clock_loop(shared: Shared, runner: Runner, app: AppHandle) {
+fn clock_loop(shared: Shared, app: AppHandle) {
     let mut last_heartbeat = Instant::now();
     let mut last_tick = now();
     let mut woke;
     loop {
-        runner.poll(&shared);
         let overview = {
             let mut c = shared.lock();
             // Before the heartbeat, or it would stretch the entry over the sleep
@@ -353,18 +437,17 @@ fn main() {
 
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
+            let _ = LOG.set(dir.join("leitstand.log"));
             let store = Store::open(&dir.join("leitstand.sqlite")).map_err(|e| e.to_string())?;
             let controller = Controller::new(store).map_err(|e| e.to_string())?;
             let shared = Shared { controller: Arc::new(Mutex::new(controller)), started: Instant::now() };
-            let runner = Runner::default();
             app.manage(shared.clone());
-            app.manage(runner.clone());
 
             let open = MenuItem::with_id(app, "open", "Leitstand öffnen", true, None::<&str>)?;
             let toggle = MenuItem::with_id(app, "toggle", "Timer starten oder stoppen", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Beenden", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open, &toggle, &PredefinedMenuItem::separator(app)?, &quit])?;
-            let (tray_shared, tray_runner) = (shared.clone(), runner.clone());
+            let tray_shared = shared.clone();
             TrayIconBuilder::with_id(TRAY_ID)
                 .icon(app.default_window_icon().cloned().expect("bundle icon"))
                 .menu(&menu)
@@ -381,20 +464,18 @@ fn main() {
                         }
                     }
                     "quit" => {
-                        // Quitting stops the timer and anything the keys
-                        // started: time without the app is not tracked
+                        // Quitting stops the timer: time without the app is not tracked
                         let _ = tray_shared.lock().stop(now());
-                        tray_runner.stop_all();
                         app.exit(0);
                     }
                     _ => {}
                 })
                 .build(app)?;
 
-            let (handle, s, r) = (app.handle().clone(), shared.clone(), runner.clone());
-            thread::spawn(move || device_loop(s, r, handle));
+            let (handle, s) = (app.handle().clone(), shared.clone());
+            thread::spawn(move || device_loop(s, handle));
             let handle = app.handle().clone();
-            thread::spawn(move || clock_loop(shared, runner, handle));
+            thread::spawn(move || clock_loop(shared, handle));
 
             show_window(app.handle());
             Ok(())
@@ -420,11 +501,11 @@ fn main() {
             project_detail,
             add_folder,
             remove_folder,
-            set_button,
-            clear_button,
-            presets,
-            try_button,
-            button_output,
+            set_slot,
+            clear_agent,
+            focus_agent,
+            remove_window,
+            set_colors,
             calendar,
             add_entry,
             update_entry,
