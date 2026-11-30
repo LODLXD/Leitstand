@@ -6,17 +6,20 @@
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::json;
 
-use crate::buttons::{self, Button, Light, Preset};
+use crate::colors::Colors;
 use crate::engine::{Effect, Engine, MODELS, Snapshot, Totals};
 use crate::protocol::{Event, parse_event};
-use crate::store::{Entry, Error, Project, Store};
+use crate::store::{AGENTS, Agent, AppWindow, Entry, Error, Project, SLOTS, Store, VSCODE};
 use crate::time::{day_start, week_start};
 
 const KEY_ACTIVE: &str = "active_project";
 const KEY_MODEL: &str = "model";
 const KEY_DEVICE: &str = "device";
+const KEY_COLORS: &str = "colors";
+/// How long a short message stays in the device footer.
+pub const NOTICE_MS: u64 = 3000;
 
 /// A wall-clock jump this big between two ticks means the Mac slept (the
 /// app ticks every second).
@@ -33,6 +36,11 @@ pub struct Overview {
     pub device: Option<String>,
     /// The timer stopped because the Mac slept; the window asks what to do.
     pub slept: Option<SleepPause>,
+    /// Project per key P1..P6
+    pub slots: [Option<i64>; SLOTS as usize],
+    /// VS Code window per key A1..A4 of the active project
+    pub agents: [Option<Agent>; AGENTS as usize],
+    pub colors: Colors,
 }
 
 /// The Mac slept while a timer ran. The entry ended when it fell asleep.
@@ -60,7 +68,10 @@ pub struct ProjectDetail {
     #[serde(flatten)]
     pub project: Project,
     pub folders: Vec<String>,
-    pub buttons: Vec<Button>,
+    /// P1..P6, if the project has a key
+    pub slot: Option<u8>,
+    /// Windows its key brings to the front (besides its agents)
+    pub windows: Vec<AppWindow>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -86,12 +97,75 @@ impl Default for DeviceSettings {
     }
 }
 
-/// A project key was pressed; the app runs it and reports back.
+/// A window to find again: by its exact title, else by `workspace` (the
+/// folder of a VS Code window, else the title).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ActionRequest {
-    pub project_id: i64,
-    pub button: Button,
-    pub folder: Option<String>,
+pub struct WindowRef {
+    pub app: String,
+    pub title: String,
+    pub workspace: String,
+}
+
+impl From<&Agent> for WindowRef {
+    fn from(a: &Agent) -> Self {
+        Self { app: a.app.clone(), title: a.title.clone(), workspace: a.workspace.clone() }
+    }
+}
+
+impl From<&AppWindow> for WindowRef {
+    fn from(w: &AppWindow) -> Self {
+        Self { app: w.app.clone(), title: w.title.clone(), workspace: workspace_of(&w.app, &w.title) }
+    }
+}
+
+/// Something the app does on the Mac for a key (docs/COMPANION.md). Those
+/// that read the frontmost window report back through the controller.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MacRequest {
+    /// A new VS Code window, in this folder if the active project has one
+    NewWindow { folder: Option<String> },
+    /// Bring agent `n`'s window to the front
+    Focus { n: u8, window: WindowRef },
+    /// Bring several windows to the front, the first ends on top
+    FocusAll { windows: Vec<WindowRef> },
+    /// Close these windows (ending a project with its programs)
+    CloseAll { windows: Vec<WindowRef> },
+    /// Frontmost window: give it to agent `n` of the active project
+    Assign { n: u8 },
+    /// Frontmost window: a new project on key `slot`
+    NewProject { slot: u8 },
+    /// Frontmost window: add it to this project
+    AddWindow { project: i64 },
+}
+
+/// What the window shows when the device asks for it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum WindowRequest {
+    Main,
+    /// The project's page, after its key was pressed
+    Project { id: i64 },
+}
+
+/// Colours for projects made from a window, the same as in the app.
+const PROJECT_COLORS: [&str; 8] = ["#22c55e", "#06b6d4", "#3b82f6", "#a855f7", "#ec4899", "#f97316", "#eab308", "#64748b"];
+
+/// What finds a window again when its exact title is gone.
+fn workspace_of(app: &str, title: &str) -> String {
+    if app == VSCODE { workspace_from_title(title).unwrap_or_else(|| title.to_string()) } else { title.to_string() }
+}
+
+/// The folder part of a VS Code window title, e.g. "main.rs \u{2014} leitstand"
+/// gives "leitstand". VS Code puts the folder last, before its own name; a
+/// title with only the folder (no file open) works too. The dirty marker of
+/// an unsaved file is dropped.
+pub fn workspace_from_title(title: &str) -> Option<String> {
+    title
+        .split(" \u{2014} ")
+        .map(|part| part.trim().trim_start_matches('\u{25cf}').trim())
+        .filter(|part| !part.is_empty() && *part != "Visual Studio Code" && !part.starts_with('['))
+        .last()
+        .map(str::to_string)
 }
 
 pub struct Controller {
@@ -101,21 +175,18 @@ pub struct Controller {
     model: usize,
     device: Option<String>,
     device_settings: DeviceSettings,
-    open_window: bool,
-    lights: HashMap<(i64, u8), Light>,
-    actions: Vec<ActionRequest>,
+    colors: Colors,
+    window: Option<WindowRequest>,
+    mac: Vec<MacRequest>,
     device_lines: Vec<String>,
     slept: Option<SleepPause>,
+    notice: Option<(String, u64)>,
 }
 
 impl Controller {
     pub fn new(store: Store) -> Result<Self, Error> {
-        let fresh = store.seed_examples_if_empty()?;
-        if fresh {
-            // Examples already got their buttons; nothing to migrate
-            store.set_setting("migrated_buttons", "1")?;
-        }
-        store.migrate_default_buttons()?;
+        store.seed_examples_if_empty()?;
+        store.migrate_key_slots()?;
         // A timer that was running when the app stopped ends at its last
         // heartbeat; after a restart the timer is stopped, never resumed.
         let was_running = store.close_dangling()?;
@@ -128,6 +199,11 @@ impl Controller {
         let model = store.setting(KEY_MODEL)?.and_then(|v| v.parse().ok()).unwrap_or(2).min(MODELS.len() - 1);
         let device_settings =
             store.setting(KEY_DEVICE)?.and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default();
+        let colors = store
+            .setting(KEY_COLORS)?
+            .and_then(|v| serde_json::from_str::<Colors>(&v).ok())
+            .filter(|c| c.validate().is_ok())
+            .unwrap_or_default();
         Ok(Self {
             store,
             engine: Engine::new(),
@@ -135,11 +211,12 @@ impl Controller {
             model,
             device: None,
             device_settings,
-            open_window: false,
-            lights: HashMap::new(),
-            actions: Vec::new(),
+            colors,
+            window: None,
+            mac: Vec::new(),
             device_lines: Vec::new(),
             slept: None,
+            notice: None,
         })
     }
 
@@ -156,22 +233,6 @@ impl Controller {
         Ok(self.store.running()?.filter(|(p, _)| Some(*p) == self.active).map(|(_, s)| s))
     }
 
-    fn slot_leds(&self, projects: &[Project], now_ms: u64) -> Result<Vec<Value>, Error> {
-        let Some(project) = projects.iter().find(|p| Some(p.id) == self.active) else {
-            return Ok(vec![]);
-        };
-        let buttons = self.store.buttons(project.id)?;
-        Ok((1..=6u8)
-            .map(|slot| {
-                let light = buttons
-                    .iter()
-                    .any(|b| b.slot == slot)
-                    .then(|| self.lights.get(&(project.id, slot)).copied().unwrap_or(Light::Idle));
-                buttons::led(light, &project.color, now_ms)
-            })
-            .collect())
-    }
-
     /// Handles one line from the device.
     pub fn on_line(&mut self, line: &str, now: i64, now_ms: u64) -> Result<(), Error> {
         let Some(event) = parse_event(line) else { return Ok(()) };
@@ -183,6 +244,8 @@ impl Controller {
         let projects = self.store.projects()?;
         let totals = self.totals(&projects, now)?;
         let running_since = self.running_since()?;
+        let slots = self.store.slots()?;
+        let agents = self.agents_of_active()?;
         let effects = {
             let snap = Snapshot {
                 projects: &projects,
@@ -191,7 +254,10 @@ impl Controller {
                 totals: &totals,
                 model: self.model,
                 now,
-                slot_leds: &[],
+                slots: &slots,
+                agents: &agents,
+                colors: &self.colors,
+                notice: None,
             };
             self.engine.handle(&event, &snap, now_ms)
         };
@@ -211,24 +277,82 @@ impl Controller {
                     self.store.set_setting(KEY_MODEL, &i.to_string())?;
                 }
                 Effect::Beep(pattern) => self.device_lines.push(json!({"cmd": "beep", "pattern": pattern}).to_string()),
-                Effect::OpenWindow => self.open_window = true,
-                Effect::Button(slot) => self.press_button(slot, now_ms)?,
+                Effect::OpenWindow => self.window = Some(WindowRequest::Main),
+                Effect::NewProject(slot) => self.mac.push(MacRequest::NewProject { slot }),
+                Effect::AddWindow(project) => self.mac.push(MacRequest::AddWindow { project }),
+                Effect::EndProject { id, close } => {
+                    if close {
+                        let windows = self.windows_of(id)?;
+                        if !windows.is_empty() {
+                            self.mac.push(MacRequest::CloseAll { windows });
+                        }
+                    }
+                    self.end_project(id, now)?;
+                    self.notify(if close { "Projekt beendet, Programme zu" } else { "Projekt beendet" }, now_ms);
+                }
+                Effect::ClearAgent(n) => {
+                    self.clear_agent(n)?;
+                    self.notify(&format!("A{n} entkoppelt"), now_ms);
+                    self.device_lines.push(json!({"cmd": "beep", "pattern": "click"}).to_string());
+                }
+                Effect::NewWindow => {
+                    let folder = match self.active {
+                        Some(id) => self.store.folders(id)?.into_iter().next(),
+                        None => None,
+                    };
+                    self.mac.push(MacRequest::NewWindow { folder });
+                }
+                Effect::FocusAgent(n) => {
+                    if let Some(a) = &agents[n as usize - 1] {
+                        self.mac.push(MacRequest::Focus { n, window: a.into() });
+                    }
+                }
+                Effect::AssignAgent(n) => {
+                    if self.active.is_some() {
+                        self.mac.push(MacRequest::Assign { n });
+                    } else {
+                        self.notify("Erst ein Projekt waehlen", now_ms);
+                    }
+                }
+                Effect::FocusProject(id) => {
+                    self.window = Some(WindowRequest::Project { id });
+                    let windows = self.windows_of(id)?;
+                    if !windows.is_empty() {
+                        self.mac.push(MacRequest::FocusAll { windows });
+                    }
+                }
             }
         }
         Ok(())
     }
 
-    fn press_button(&mut self, slot: u8, now_ms: u64) -> Result<(), Error> {
-        let Some(project_id) = self.active else { return Ok(()) };
-        let Some(button) = self.store.button(project_id, slot)? else { return Ok(()) };
-        let folder = self.store.folders(project_id)?.into_iter().next();
-        if button.needs_folder() && folder.is_none() {
-            // Nothing to run in: show it as failed instead of guessing a folder
-            self.lights.insert((project_id, slot), Light::Failed { until_ms: now_ms + buttons::RESULT_MS });
-            return Ok(());
+    /// Everything a project key brings up: agents first (A1 on top), then
+    /// the other windows of the project.
+    fn windows_of(&self, id: i64) -> Result<Vec<WindowRef>, Error> {
+        let mut out: Vec<WindowRef> = self.store.agents(id)?.iter().flatten().map(WindowRef::from).collect();
+        out.extend(self.store.windows(id)?.iter().map(WindowRef::from));
+        Ok(out)
+    }
+
+    fn end_project(&mut self, id: i64, now: i64) -> Result<(), Error> {
+        if self.store.running()?.is_some_and(|(p, _)| p == id) {
+            self.store.stop_entry(now)?;
         }
-        self.actions.push(ActionRequest { project_id, button, folder });
+        self.store.end_project(id)?;
+        if self.active == Some(id) {
+            // Another project with a key takes over, its timer stays stopped
+            if let Some(next) = self.store.slots()?.into_iter().flatten().next() {
+                self.set_active(next)?;
+            }
+        }
         Ok(())
+    }
+
+    fn agents_of_active(&self) -> Result<[Option<Agent>; AGENTS as usize], Error> {
+        match self.active {
+            Some(id) => self.store.agents(id),
+            None => Ok(Default::default()),
+        }
     }
 
     fn set_active(&mut self, id: i64) -> Result<(), Error> {
@@ -281,7 +405,9 @@ impl Controller {
     pub fn state_line(&self, now: i64, now_ms: u64) -> Result<String, Error> {
         let projects = self.store.projects()?;
         let totals = self.totals(&projects, now)?;
-        let slot_leds = self.slot_leds(&projects, now_ms)?;
+        let slots = self.store.slots()?;
+        let agents = self.agents_of_active()?;
+        let notice = self.notice.as_ref().filter(|(_, until)| now_ms < *until).map(|(text, _)| text.as_str());
         let snap = Snapshot {
             projects: &projects,
             active: self.active,
@@ -289,7 +415,10 @@ impl Controller {
             totals: &totals,
             model: self.model,
             now,
-            slot_leds: &slot_leds,
+            slots: &slots,
+            agents: &agents,
+            colors: &self.colors,
+            notice,
         };
         let mut st = self.engine.state(&snap);
         if self.slept.is_some() && st["view"] == "main" {
@@ -303,33 +432,87 @@ impl Controller {
         std::mem::take(&mut self.device_lines)
     }
 
-    /// Key presses the app has to carry out.
-    pub fn take_actions(&mut self) -> Vec<ActionRequest> {
-        std::mem::take(&mut self.actions)
+    /// What the app has to do on the Mac for the keys.
+    pub fn take_mac_requests(&mut self) -> Vec<MacRequest> {
+        std::mem::take(&mut self.mac)
     }
 
-    /// The app reports what a key's action is doing.
-    pub fn set_light(&mut self, project_id: i64, slot: u8, light: Light) {
-        self.lights.insert((project_id, slot), light);
+    /// Once after a key asked for the window, with what it should show.
+    pub fn take_window_request(&mut self) -> Option<WindowRequest> {
+        self.window.take()
     }
 
-    /// Status keys of all projects, for the app to check periodically.
-    pub fn status_buttons(&self) -> Result<Vec<ActionRequest>, Error> {
-        let mut out = Vec::new();
-        for p in self.store.projects()? {
-            let folder = self.store.folders(p.id)?.into_iter().next();
-            for button in self.store.buttons(p.id)? {
-                if matches!(button.action, buttons::Action::Status { .. }) && folder.is_some() {
-                    out.push(ActionRequest { project_id: p.id, button, folder: folder.clone() });
-                }
-            }
+    /// A short message in the device footer, e.g. the result of a key.
+    pub fn notify(&mut self, text: &str, now_ms: u64) {
+        self.notice = Some((text.to_string(), now_ms + NOTICE_MS));
+    }
+
+    fn front_missing(&mut self, now_ms: u64) {
+        self.notify("Kein Fenster vorne", now_ms);
+        self.device_lines.push(json!({"cmd": "beep", "pattern": "double"}).to_string());
+    }
+
+    fn ok_beep(&mut self, text: &str, now_ms: u64) {
+        self.notify(text, now_ms);
+        self.device_lines.push(json!({"cmd": "beep", "pattern": "click"}).to_string());
+    }
+
+    /// The app read the frontmost window for agent `n` of the active
+    /// project; `None` if there was none (or only the Leitstand window).
+    pub fn assign_agent(&mut self, n: u8, front: Option<&AppWindow>, now: i64, now_ms: u64) -> Result<(), Error> {
+        let (Some(w), Some(project)) = (front, self.active) else {
+            self.front_missing(now_ms);
+            return Ok(());
+        };
+        let workspace = workspace_of(&w.app, &w.title);
+        if workspace.trim().is_empty() {
+            self.front_missing(now_ms);
+            return Ok(());
         }
-        Ok(out)
+        self.store.set_agent(project, n, &w.app, &w.title, &workspace, now)?;
+        self.ok_beep(&format!("A{n}: {workspace}"), now_ms);
+        Ok(())
     }
 
-    /// True once after a long press asked for the window.
-    pub fn take_open_window(&mut self) -> bool {
-        std::mem::take(&mut self.open_window)
+    /// Long press on a free project key: the frontmost window becomes a new
+    /// project there, named after the window. Renaming is in the app.
+    pub fn project_from_window(&mut self, slot: u8, front: Option<&AppWindow>, now: i64, now_ms: u64) -> Result<(), Error> {
+        let Some(w) = front else {
+            self.front_missing(now_ms);
+            return Ok(());
+        };
+        let base = if w.title.trim().is_empty() { w.app_name.trim() } else { w.title.trim() };
+        let name: String = base.chars().take(32).collect();
+        let name = if name.is_empty() { format!("Projekt P{slot}") } else { name };
+        let used: Vec<String> = self.store.projects()?.into_iter().map(|p| p.color).collect();
+        let color = PROJECT_COLORS.iter().find(|c| !used.iter().any(|u| u == *c)).unwrap_or(&PROJECT_COLORS[0]);
+        let id = self.store.add_project(&name, color)?;
+        self.store.set_slot(slot, Some(id))?;
+        self.store.add_window(id, w, now)?;
+        self.set_active(id)?;
+        self.ok_beep(&format!("P{slot}: {name}"), now_ms);
+        Ok(())
+    }
+
+    /// From the close view: the frontmost window also belongs to `project`.
+    pub fn add_window(&mut self, project: i64, front: Option<&AppWindow>, now: i64, now_ms: u64) -> Result<(), Error> {
+        let Some(w) = front else {
+            self.front_missing(now_ms);
+            return Ok(());
+        };
+        self.store.add_window(project, w, now)?;
+        self.ok_beep(&format!("Fenster dazu: {}", w.app_name), now_ms);
+        Ok(())
+    }
+
+    pub fn remove_window(&mut self, project: i64, app: &str, title: &str) -> Result<(), Error> {
+        self.store.remove_window(project, app, title)
+    }
+
+    /// The app could not find agent `n`'s window any more.
+    pub fn window_missing(&mut self, n: u8, workspace: &str, now_ms: u64) {
+        self.notify(&format!("A{n}: Fenster {workspace} nicht gefunden"), now_ms);
+        self.device_lines.push(json!({"cmd": "beep", "pattern": "double"}).to_string());
     }
 
     pub fn device_lost(&mut self) {
@@ -362,6 +545,9 @@ impl Controller {
             model: MODELS[self.model].to_string(),
             device: self.device.clone(),
             slept: self.slept,
+            slots: self.store.slots()?,
+            agents: self.agents_of_active()?,
+            colors: self.colors.clone(),
         })
     }
 
@@ -376,8 +562,13 @@ impl Controller {
         self.store.stop_entry(now)
     }
 
-    pub fn add_project(&mut self, name: &str, color: &str) -> Result<i64, Error> {
+    /// `slot` puts it on that key (from a long press on a free key);
+    /// otherwise it takes the first free key, if any.
+    pub fn add_project(&mut self, name: &str, color: &str, slot: Option<u8>) -> Result<i64, Error> {
         let id = self.store.add_project(name, color)?;
+        if let Some(slot) = slot {
+            self.store.set_slot(slot, Some(id))?;
+        }
         if self.active.is_none() {
             self.set_active(id)?;
         }
@@ -425,7 +616,12 @@ impl Controller {
             .into_iter()
             .find(|p| p.id == id)
             .ok_or_else(|| Error::Invalid("Das Projekt gibt es nicht mehr.".into()))?;
-        Ok(ProjectDetail { folders: self.store.folders(id)?, buttons: self.store.buttons(id)?, project })
+        Ok(ProjectDetail {
+            folders: self.store.folders(id)?,
+            slot: self.store.slot_of(id)?,
+            windows: self.store.windows(id)?,
+            project,
+        })
     }
 
     pub fn add_folder(&mut self, project_id: i64, path: &str) -> Result<(), Error> {
@@ -436,18 +632,23 @@ impl Controller {
         self.store.remove_folder(project_id, path)
     }
 
-    pub fn set_button(&mut self, project_id: i64, button: &Button) -> Result<(), Error> {
-        self.lights.remove(&(project_id, button.slot));
-        self.store.set_button(project_id, button)
+    pub fn set_slot(&mut self, slot: u8, project_id: Option<i64>) -> Result<(), Error> {
+        self.store.set_slot(slot, project_id)
     }
 
-    pub fn clear_button(&mut self, project_id: i64, slot: u8) -> Result<(), Error> {
-        self.lights.remove(&(project_id, slot));
-        self.store.clear_button(project_id, slot)
+    /// Frees A`n` of the active project.
+    pub fn clear_agent(&mut self, n: u8) -> Result<(), Error> {
+        match self.active {
+            Some(id) => self.store.clear_agent(id, n),
+            None => Ok(()),
+        }
     }
 
-    pub fn presets(&self) -> Vec<Preset> {
-        buttons::presets()
+    pub fn set_colors(&mut self, colors: Colors) -> Result<(), Error> {
+        colors.validate()?;
+        self.store.set_setting(KEY_COLORS, &serde_json::to_string(&colors).expect("colors serialize"))?;
+        self.colors = colors;
+        Ok(())
     }
 
     pub fn calendar(&self, from: i64, to: i64, now: i64) -> Result<Calendar, Error> {
@@ -493,8 +694,9 @@ impl Controller {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::Value;
+
     use super::*;
-    use crate::buttons::Action;
 
     const NOW: i64 = 1_795_624_200; // Wed 2026-11-25 17:30 CET
 
@@ -584,48 +786,159 @@ mod tests {
             [r#"{"cmd":"brightness","display":40,"leds":50}"#, r#"{"cmd":"sound","on":false}"#]
         );
         c.on_line(r#"{"evt":"knob","press":"long"}"#, NOW, 0).unwrap();
-        assert!(c.take_open_window());
-        assert!(!c.take_open_window());
+        assert_eq!(c.take_window_request(), Some(WindowRequest::Main));
+        assert_eq!(c.take_window_request(), None);
     }
 
     #[test]
-    fn project_key_without_folder_fails_visibly() {
+    fn project_keys_switch_and_light_in_project_colours() {
         let mut c = controller();
-        c.on_line(r#"{"evt":"key","key":"slot","n":1,"press":"short"}"#, NOW, 1000).unwrap();
-        assert!(c.take_actions().is_empty());
-        let leds = &state(&c, NOW, 2000)["slots"];
-        assert_eq!(leds[0]["mode"], "blink"); // failed: red
-        assert_eq!(leds[1]["mode"], "dim"); // assigned, idle
-        assert_eq!(leds[2]["mode"], "off"); // not assigned
-        assert_eq!(state(&c, NOW, 20_000)["slots"][0]["mode"], "dim");
+        let o = c.overview(NOW).unwrap();
+        let second = o.projects[1].project.id;
+        assert_eq!(o.slots[1], Some(second), "examples are on P1..P4");
+        c.on_line(r#"{"evt":"key","key":"slot","n":2,"press":"short"}"#, NOW, 0).unwrap();
+        let o = c.overview(NOW).unwrap();
+        assert_eq!((o.active, o.running), (Some(second), true));
+        assert_eq!(c.take_window_request(), Some(WindowRequest::Project { id: second }), "the app shows its page");
+        let st = state(&c, NOW, 0);
+        assert_eq!(st["slots"][1]["mode"], "on");
+        assert_eq!(st["slots"][1]["color"], o.projects[1].project.color);
+        assert_eq!(st["slots"][0]["mode"], "dim");
+        assert_eq!(st["slots"][5]["mode"], "off");
+    }
+
+    fn front(app: &str, title: &str) -> AppWindow {
+        AppWindow { app: app.into(), app_name: "Figma".into(), title: title.into() }
     }
 
     #[test]
-    fn project_key_with_folder_asks_the_app_to_run_it() {
+    fn long_press_on_a_free_key_makes_the_front_window_a_project() {
+        let mut c = controller();
+        c.on_line(r#"{"evt":"key","key":"slot","n":6,"press":"long"}"#, NOW, 0).unwrap();
+        assert_eq!(c.take_mac_requests(), [MacRequest::NewProject { slot: 6 }]);
+        c.project_from_window(6, Some(&front("com.figma.Desktop", "Logo Kliqtape")), NOW, 0).unwrap();
+        let o = c.overview(NOW).unwrap();
+        let id = o.slots[5].unwrap();
+        let p = o.projects.iter().find(|p| p.project.id == id).unwrap();
+        assert_eq!(p.project.name, "Logo Kliqtape");
+        assert_eq!(o.active, Some(id));
+        assert_eq!(c.project_detail(id).unwrap().windows[0].app, "com.figma.Desktop");
+        // its key brings the window up
+        c.on_line(r#"{"evt":"key","key":"slot","n":6,"press":"short"}"#, NOW, 0).unwrap();
+        let focus = c.take_mac_requests();
+        assert!(matches!(&focus[..], [MacRequest::FocusAll { windows }] if windows[0].title == "Logo Kliqtape"));
+        // nothing in front: no project
+        c.project_from_window(5, None, NOW, 0).unwrap();
+        assert_eq!(c.overview(NOW).unwrap().slots[4], None);
+    }
+
+    #[test]
+    fn ending_a_project_frees_its_key_and_can_close_its_windows() {
+        let mut c = controller();
+        let first = c.overview(NOW).unwrap().projects[0].project.id;
+        c.on_line(r#"{"evt":"knob","press":"short"}"#, NOW, 0).unwrap(); // timer of P1 runs
+        c.assign_agent(1, Some(&front(VSCODE, "Claude \u{2014} leitstand")), NOW, 0).unwrap();
+        c.add_window(first, Some(&front("com.figma.Desktop", "Logo")), NOW, 0).unwrap();
+        // long on P1, two steps to "Beenden + Programme zu", press
+        c.on_line(r#"{"evt":"key","key":"slot","n":1,"press":"long"}"#, NOW, 0).unwrap();
+        c.on_line(r#"{"evt":"knob","delta":2}"#, NOW, 0).unwrap();
+        c.on_line(r#"{"evt":"knob","press":"short"}"#, NOW + 60, 0).unwrap();
+        let closing = c.take_mac_requests();
+        assert!(matches!(&closing[..], [MacRequest::CloseAll { windows }] if windows.len() == 2 && windows[0].workspace == "leitstand"));
+        let o = c.overview(NOW + 60).unwrap();
+        assert_eq!(o.slots[0], None, "P1 is free");
+        assert!(!o.running, "its timer stopped");
+        assert_ne!(o.active, Some(first), "another project took over");
+        assert!(c.project_detail(first).unwrap().windows.is_empty());
+    }
+
+    #[test]
+    fn model_key_opens_vs_code_in_the_project_folder() {
         let mut c = controller();
         let id = c.overview(NOW).unwrap().active.unwrap();
+        c.on_line(r#"{"evt":"key","key":"model","press":"short"}"#, NOW, 0).unwrap();
+        assert_eq!(c.take_mac_requests(), [MacRequest::NewWindow { folder: None }]);
         c.add_folder(id, "/Users/x/Developer/kliqtape").unwrap();
-        c.on_line(r#"{"evt":"key","key":"slot","n":1,"press":"short"}"#, NOW, 0).unwrap();
-        let actions = c.take_actions();
-        assert_eq!(actions.len(), 1);
-        assert_eq!(actions[0].folder.as_deref(), Some("/Users/x/Developer/kliqtape"));
-        assert_eq!(actions[0].button.label, "VS Code");
-        c.set_light(id, 1, Light::Running);
-        assert_eq!(state(&c, NOW, 0)["slots"][0]["mode"], "pulse");
-        // empty key: nothing happens
-        c.on_line(r#"{"evt":"key","key":"slot","n":4,"press":"short"}"#, NOW, 0).unwrap();
-        assert!(c.take_actions().is_empty());
+        c.on_line(r#"{"evt":"key","key":"model","press":"short"}"#, NOW, 0).unwrap();
+        assert_eq!(c.take_mac_requests(), [MacRequest::NewWindow { folder: Some("/Users/x/Developer/kliqtape".into()) }]);
     }
 
     #[test]
-    fn status_buttons_need_a_folder() {
+    fn agents_get_the_frontmost_window_and_bring_it_back() {
         let mut c = controller();
-        let id = c.overview(NOW).unwrap().active.unwrap();
-        let ci = Button { slot: 5, label: "CI".into(), action: Action::Status { command: "gh pr checks".into(), every: 60 } };
-        c.set_button(id, &ci).unwrap();
-        assert!(c.status_buttons().unwrap().is_empty());
-        c.add_folder(id, "/tmp/x").unwrap();
-        assert_eq!(c.status_buttons().unwrap()[0].button, ci);
+        c.on_line(r#"{"evt":"key","key":"agent","n":2,"press":"long"}"#, NOW, 0).unwrap();
+        assert_eq!(c.take_mac_requests(), [MacRequest::Assign { n: 2 }]);
+        c.assign_agent(2, Some(&front(VSCODE, "main.rs \u{2014} leitstand")), NOW, 0).unwrap();
+        assert_eq!(c.overview(NOW).unwrap().agents[1].as_ref().unwrap().workspace, "leitstand");
+        assert_eq!(state(&c, NOW, 100)["footer"], "A2: leitstand");
+        assert_ne!(state(&c, NOW, NOTICE_MS)["footer"], "A2: leitstand", "notice times out");
+        c.on_line(r#"{"evt":"key","key":"agent","n":2,"press":"short"}"#, NOW, 0).unwrap();
+        assert_eq!(
+            c.take_mac_requests(),
+            [MacRequest::Focus {
+                n: 2,
+                window: WindowRef { app: VSCODE.into(), title: "main.rs \u{2014} leitstand".into(), workspace: "leitstand".into() }
+            }]
+        );
+        // long press again lets go of the window
+        c.on_line(r#"{"evt":"key","key":"agent","n":2,"press":"long"}"#, NOW, 0).unwrap();
+        assert!(c.overview(NOW).unwrap().agents[1].is_none());
+        // nothing in front: nothing assigned, a hint instead
+        c.take_device_lines();
+        c.assign_agent(3, None, NOW, 0).unwrap();
+        assert!(c.overview(NOW).unwrap().agents[2].is_none());
+        assert_eq!(c.take_device_lines(), [r#"{"cmd":"beep","pattern":"double"}"#]);
+    }
+
+    #[test]
+    fn every_project_has_its_own_agents_and_its_key_brings_them_up() {
+        let mut c = controller();
+        let o = c.overview(NOW).unwrap();
+        let (first, second) = (o.projects[0].project.id, o.projects[1].project.id);
+        c.assign_agent(1, Some(&front(VSCODE, "Claude-Sitzung A")), NOW, 0).unwrap();
+        c.assign_agent(3, Some(&front("com.apple.Terminal", "Claude-Sitzung B")), NOW, 0).unwrap();
+        c.on_line(r#"{"evt":"key","key":"slot","n":2,"press":"short"}"#, NOW, 0).unwrap();
+        assert_eq!(c.overview(NOW).unwrap().active, Some(second));
+        assert!(c.overview(NOW).unwrap().agents.iter().all(Option::is_none), "P2 has no agents yet");
+        assert_eq!(state(&c, NOW, 0)["agents"][0]["mode"], "off");
+        c.take_mac_requests();
+        c.on_line(r#"{"evt":"key","key":"slot","n":1,"press":"short"}"#, NOW, 0).unwrap();
+        assert_eq!(c.overview(NOW).unwrap().active, Some(first));
+        let focus = c.take_mac_requests();
+        assert!(
+            matches!(&focus[..], [MacRequest::FocusAll { windows }]
+                if windows.iter().map(|w| w.title.as_str()).collect::<Vec<_>>() == ["Claude-Sitzung A", "Claude-Sitzung B"]
+                    && windows[1].app == "com.apple.Terminal")
+        );
+        assert_eq!(state(&c, NOW, 0)["agents"][0]["mode"], "on");
+    }
+
+    #[test]
+    fn window_titles_give_the_folder() {
+        assert_eq!(workspace_from_title("main.rs \u{2014} leitstand").as_deref(), Some("leitstand"));
+        assert_eq!(
+            workspace_from_title("\u{25cf} main.rs \u{2014} leitstand \u{2014} Visual Studio Code").as_deref(),
+            Some("leitstand")
+        );
+        assert_eq!(workspace_from_title("kliqtape").as_deref(), Some("kliqtape"));
+        assert_eq!(workspace_from_title("Visual Studio Code"), None);
+        assert_eq!(workspace_from_title(""), None);
+    }
+
+    #[test]
+    fn colours_can_be_changed_and_are_checked() {
+        let mut c = controller();
+        let mut colors = Colors::default();
+        colors.agents[0] = "#123456".into();
+        colors.pause = "#ffee00".into();
+        c.set_colors(colors.clone()).unwrap();
+        c.assign_agent(1, Some(&front(VSCODE, "leitstand")), NOW, 0).unwrap(); // free agents stay dark
+        let st = state(&c, NOW, 0);
+        assert_eq!(st["agents"][0]["color"], "#123456");
+        assert_eq!(st["fkeys"]["pause"], "#ffee00");
+        colors.model = "blau".into();
+        assert!(c.set_colors(colors).is_err());
+        assert_eq!(c.overview(NOW).unwrap().colors.model, "#0000ff", "unchanged after a refused change");
     }
 
     #[test]

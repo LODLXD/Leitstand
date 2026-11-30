@@ -12,17 +12,19 @@ export type Overview = {
   device: string | null;
   /** The timer stopped because the Mac slept (from, to in unix seconds). */
   slept: { project_id: number; from: number; to: number } | null;
+  /** Project id per key P1..P6 */
+  slots: (number | null)[];
+  /** VS Code window per key A1..A4 */
+  agents: (Agent | null)[];
+  colors: Colors;
 };
 
-export type Action =
-  | { kind: "open"; target: string; app: string }
-  | { kind: "command"; command: string }
-  | { kind: "toggle"; command: string }
-  | { kind: "status"; command: string; every: number };
-
-export type Button = { slot: number; label: string } & Action;
-export type Preset = { name: string; hint: string; button: Button };
-export type ProjectDetail = Project & { folders: string[]; buttons: Button[] };
+export type Agent = { n: number; app: string; title: string; workspace: string; assigned_at: number };
+export type AppWindow = { app: string; app_name: string; title: string };
+export type Colors = { agents: string[]; confirm: string; pause: string; cancel: string; model: string };
+export type ProjectDetail = Project & { folders: string[]; slot: number | null; windows: AppWindow[] };
+/** What the window shows after a long press on the device. */
+export type Navigate = { kind: "main" } | { kind: "project"; id: number } | { kind: "new_project"; slot: number };
 
 export type Entry = { id: number; project_id: number; start: number; end: number; running: boolean };
 export type Calendar = { projects: Project[]; entries: Entry[] };
@@ -42,7 +44,7 @@ export const api = {
   overview: () => call<Overview>("overview"),
   start: (id: number) => call<void>("start", { id }),
   stop: () => call<void>("stop"),
-  addProject: (name: string, color: string) => call<number>("add_project", { name, color }),
+  addProject: (name: string, color: string, slot: number | null = null) => call<number>("add_project", { name, color, slot }),
   updateProject: (id: number, name: string, color: string) => call<void>("update_project", { id, name, color }),
   archiveProject: (id: number) => call<void>("archive_project", { id }),
   archivedProjects: () => call<Project[]>("archived_projects"),
@@ -52,11 +54,11 @@ export const api = {
   projectDetail: (id: number) => call<ProjectDetail>("project_detail", { id }),
   addFolder: (id: number, path: string) => call<void>("add_folder", { id, path }),
   removeFolder: (id: number, path: string) => call<void>("remove_folder", { id, path }),
-  setButton: (id: number, button: Button) => call<void>("set_button", { id, button }),
-  clearButton: (id: number, slot: number) => call<void>("clear_button", { id, slot }),
-  presets: () => call<Preset[]>("presets"),
-  tryButton: (id: number, slot: number) => call<void>("try_button", { id, slot }),
-  buttonOutput: (id: number, slot: number) => call<string | null>("button_output", { id, slot }),
+  setSlot: (slot: number, project: number | null) => call<void>("set_slot", { slot, project }),
+  clearAgent: (n: number) => call<void>("clear_agent", { n }),
+  removeWindow: (project: number, app: string, title: string) => call<void>("remove_window", { project, app, title }),
+  focusAgent: (n: number) => call<void>("focus_agent", { n }),
+  setColors: (colors: Colors) => call<void>("set_colors", { colors }),
   calendar: (from: number, to: number) => call<Calendar>("calendar", { from, to }),
   addEntry: (project: number, start: number, end: number) => call<number>("add_entry", { project, start, end }),
   updateEntry: (id: number, project: number, start: number, end: number) =>
@@ -94,4 +96,7 @@ export const atTime = (day: number, value: string) => {
 export const COLORS = ["#22c55e", "#06b6d4", "#3b82f6", "#a855f7", "#ec4899", "#f97316", "#eab308", "#64748b"];
 /** Spoken names for VoiceOver, same order as COLORS. */
 export const COLOR_NAMES = ["Grün", "Türkis", "Blau", "Lila", "Pink", "Orange", "Gelb", "Grau"];
-export const colorName = (c: string) => COLOR_NAMES[COLORS.indexOf(c)] ?? "eigene Farbe";
+export const colorName = (c: string) => COLOR_NAMES[COLORS.indexOf(c)] ?? LED_NAMES[LED_COLORS.indexOf(c)] ?? "eigene Farbe";
+/** Saturated colours for keys that only exist as LEDs (agents, bottom keys). */
+export const LED_COLORS = ["#ff0000", "#ff5000", "#ffa000", "#00ff00", "#00d5ff", "#0000ff", "#8a2bff", "#ff2bd6", "#ffffff"];
+export const LED_NAMES = ["Rot", "Orange", "Gelb", "Grün", "Eisblau", "Blau", "Violett", "Magenta", "Weiß"];

@@ -129,7 +129,16 @@ void parseState(JsonObjectConst obj, State& out) {
   parseLights(obj["slots"], out.slots);
   parseLights(obj["agents"], out.agents);
 
-  out.fkeys = equals(obj["fkeys"], "on");
+  // "on" keeps the default colours; an object sets them per key, so the Mac
+  // can let the user choose (keys left out keep their default)
+  JsonVariantConst fkeys = obj["fkeys"];
+  if (fkeys.is<JsonObjectConst>()) {
+    out.fkeys = true;
+    static const char* const kNames[kFkeyCount] = {"confirm", "cancel", "pause", "model"};
+    for (size_t i = 0; i < kFkeyCount; ++i) copyColor(fkeys[kNames[i]], out.fkeyColors[i]);
+  } else {
+    out.fkeys = equals(fkeys, "on");
+  }
 }
 
 }  // namespace

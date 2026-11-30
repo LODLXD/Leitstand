@@ -18,6 +18,14 @@ constexpr size_t kMaxLines = 4;
 constexpr size_t kSlotCount = 6;
 constexpr size_t kAgentCount = 4;
 constexpr size_t kMaxSide = 3;
+constexpr size_t kFkeyCount = 4;  // confirm, cancel, pause, model
+
+// Bottom keys in saturated LED colours, used when the Mac sends "fkeys":"on"
+// or leaves a key out. The screen palette (#22C55E and so on) mixes in other
+// channels that look washed out on WS2812B: green read as light blue, red as
+// pink (checked on the device, 2026-11-29). Yellow needs much less green than
+// on a screen, because the green LED is the brightest.
+constexpr uint32_t kFkeyDefaultColors[kFkeyCount] = {0x00FF00, 0xFF0000, 0xFFA000, 0x0000FF};
 
 struct Line {
   char text[41];
@@ -62,6 +70,7 @@ struct State {
   Light slots[kSlotCount];
   Light agents[kAgentCount];
   bool fkeys;
+  uint32_t fkeyColors[kFkeyCount];  // confirm, cancel, pause, model
 };
 
 // A state is a complete description: fields the Mac leaves out get these

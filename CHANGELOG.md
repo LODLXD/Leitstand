@@ -2,6 +2,12 @@
 
 Alle wichtigen Änderungen an der Firmware. Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [SemVer](https://semver.org/lang/de/). Die Version oben muss mit `FW_VERSION` in `firmware/src/version.h` übereinstimmen, sonst bricht die CI ab.
 
+## [0.7.0] - 2026-11-30
+
+### Hinzugefügt
+
+- `fkeys` nimmt auch Farben pro Taste an (`{"confirm":"#00ff00","pause":…,"cancel":…,"model":…}`), damit sie sich in der Mac-App einstellen lassen. `"on"` zeigt weiter die festen Farben, Protokoll bleibt 2
+
 ## [0.6.0] - 2026-11-29
 
 ### Geändert

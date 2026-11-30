@@ -2,7 +2,7 @@
 // open with ?demo). Stands in for the Rust core by answering the same
 // commands; used for the README screenshots. Never loaded in the app.
 
-import type { Button, Entry, Project } from "./api";
+import type { Agent, Entry, Project } from "./api";
 
 type Args = Record<string, unknown>;
 
@@ -23,16 +23,19 @@ const projects: Project[] = [
   { id: 4, name: "Hetzner Server", color: "#ec4899" },
 ];
 
-const claude = `osascript -e 'tell application "Terminal" to do script "cd " & quoted form of (system attribute "LEITSTAND_FOLDER") & " && claude"'`;
-const buttons: Record<number, Button[]> = {
-  1: [
-    { slot: 1, label: "VS Code", kind: "open", target: "{ordner}", app: "Visual Studio Code" },
-    { slot: 2, label: "Claude", kind: "command", command: claude },
-    { slot: 3, label: "Dev-Server", kind: "toggle", command: "npm run dev" },
-    { slot: 4, label: "Browser", kind: "open", target: "http://localhost:5173", app: "" },
-    { slot: 5, label: "CI", kind: "status", command: "gh pr checks", every: 60 },
-    { slot: 6, label: "Finder", kind: "open", target: "{ordner}", app: "" },
-  ],
+const slots = [1, 2, 3, 4, null, null];
+const agents: (Agent | null)[] = [
+  { n: 1, app: "com.microsoft.VSCode", title: "App.tsx \u2014 kliqtape-brand", workspace: "kliqtape-brand", assigned_at: at(0, 9, 0) },
+  { n: 2, app: "com.microsoft.VSCode", title: "server.ts \u2014 hetzner-infra", workspace: "hetzner-infra", assigned_at: at(0, 11, 0) },
+  null,
+  null,
+];
+const colors = {
+  agents: ["#00d5ff", "#8a2bff", "#ff2bd6", "#ff7a00"],
+  confirm: "#00ff00",
+  pause: "#ffa000",
+  cancel: "#ff0000",
+  model: "#0000ff",
 };
 const folders: Record<number, string[]> = { 1: ["/Users/demo/Developer/kliqtape-brand"] };
 
@@ -82,28 +85,24 @@ function overview() {
     running: true,
     session: now() - runningStart,
     model: "Opus 5.5",
-    device: "Firmware 0.4.0, Protokoll 2",
+    device: "Firmware 0.7.0, Protokoll 2",
     // ?slept shows the question after a sleep
     slept: new URLSearchParams(location.search).has("slept") ? { project_id: 1, from: at(0, 12, 35), to: at(0, 13, 5) } : null,
+    slots,
+    agents,
+    colors,
   };
 }
-
-const presets = [
-  { name: "VS Code öffnen", hint: "Projektordner in VS Code", button: buttons[1][0] },
-  { name: "Claude im Terminal", hint: "Neue Claude-Sitzung im Projektordner", button: buttons[1][1] },
-  { name: "Dev-Server ein/aus", hint: "Läuft, bis du wieder drückst", button: buttons[1][2] },
-  { name: "CI-Status", hint: "Grün, wenn alle Checks des PR durch sind", button: buttons[1][4] },
-];
 
 const handlers: Record<string, (a: Args) => unknown> = {
   overview,
   project_detail: (a) => {
     const id = a.id as number;
-    return { ...projects.find((p) => p.id === id), folders: folders[id] ?? [], buttons: buttons[id] ?? [] };
+    const slot = slots.indexOf(id);
+    const windows = id === 1 ? [{ app: "com.figma.Desktop", app_name: "Figma", title: "Kliqtape Brand Guide" }] : [];
+    return { ...projects.find((p) => p.id === id), folders: folders[id] ?? [], slot: slot >= 0 ? slot + 1 : null, windows };
   },
-  presets: () => presets,
   archived_projects: () => archived,
-  button_output: (a) => (a.slot === 5 ? "build\tpass\t2m10s\ntest\tpass\t1m42s\nlint\tpass\t18s\n" : null),
   calendar: (a) => ({
     projects: [...projects, ...archived],
     entries: entries

@@ -1,12 +1,12 @@
 # Companion: die Mac-App
 
-> Stand 26.11.2026. C1 und C2 sind gebaut und laufen im Alltag auf Aarons Mac (Version 0.1.0, noch kein Release). Bauen und installieren: [unten](#bauen-installieren-signieren).
+> Stand 30.11.2026. C1 und C2 sind gebaut und laufen im Alltag auf Aarons Mac, dazu die Tasten am Mac (Projekte, Fenster, Agents je Projekt; Version 0.2.0, noch kein Release). Bauen und installieren: [unten](#bauen-installieren-signieren).
 
 ![Mac-App, Ansicht Heute: laufendes Projekt Kliqtape Branding mit 3:57:11, Zeitstrahl des Tages, Liste der Projekte mit Zeiten heute und in der Woche](screenshots/app-heute.png)
 
 | Kalender | Statistik | Projekte | Einstellungen |
 |---|---|---|---|
-| ![Monatsansicht mit Stunden und Projektfarben pro Tag, darunter der Tag als Zeitstrahl von 0 bis 24 Uhr](screenshots/app-kalender.png) | ![Anteile pro Projekt als Ring und Rangliste, Verlauf pro Tag](screenshots/app-statistik.png) | ![Projekt bearbeiten: Name, Farbe, Ordner und die sechs Tasten](screenshots/app-projekte.png) | ![Helligkeit von Display und LEDs, Töne, Modell, Datenordner](screenshots/app-einstellungen.png) |
+| ![Monatsansicht mit Stunden und Projektfarben pro Tag, darunter der Tag als Zeitstrahl von 0 bis 24 Uhr](screenshots/app-kalender.png) | ![Anteile pro Projekt als Ring und Rangliste, Verlauf pro Tag](screenshots/app-statistik.png) | ![Projekt bearbeiten: Name, Farbe, Taste am Leitstand, Ordner und Fenster](screenshots/app-projekte.png) | ![Helligkeit von Display und LEDs, Töne, Modell, Datenordner](screenshots/app-einstellungen.png) |
 
 <sub>Screenshots mit erfundenen Demo-Daten (`companion/scripts/screenshots.sh`).</sub>
 
@@ -102,6 +102,7 @@ npm ci
 npx tauri dev                    # Entwicklung mit Neuladen
 npx tauri build --bundles app    # Leitstand.app in target/release/bundle/macos/
 cp -R target/release/bundle/macos/Leitstand.app /Applications/
+scripts/install-local.sh         # beides in einem, mit lokaler Signatur (unten)
 
 cargo test --workspace           # Tests für Kern (engine, store, controller)
 npm run build                    # Typen prüfen und Oberfläche bauen
@@ -110,7 +111,11 @@ scripts/screenshots.sh           # Screenshots mit Demo-Daten nach docs/screensh
 
 Die App läuft in der Menüleiste, ohne Symbol im Dock. Das Fenster öffnet sich über die Menüleiste oder mit langem Druck aufs Drehrad.
 
-**Signatur:** Das App-Paket wird beim Bauen ad-hoc versiegelt (`signingIdentity: "-"` in `tauri.conf.json`). Das reicht für den eigenen Mac. Zum Weitergeben braucht es eine Signatur mit einer Developer ID und eine Beglaubigung bei Apple (Notarisierung), dafür ist ein Apple-Developer-Konto nötig. Sobald es das gibt:
+**Bedienungshilfen:** Fenster erkennen, nach vorn holen und schließen geht über AppleScript und System Events. Dafür braucht Leitstand einmal die Freigabe unter Systemeinstellungen, Datenschutz und Sicherheit, Bedienungshilfen (beim ersten Mal fragt macOS auch nach „System Events“ unter Automation). Fehlt sie, steht am Display „Bedienungshilfen fuer Leitstand erlauben“. Was die Tasten auf dem Mac getan haben, steht in `leitstand.log` neben der Datenbank.
+
+**Lokale Signatur:** macOS bindet die Freigabe an die Signatur. Ein ad-hoc signiertes Build sieht nach jedem Update wie eine neue App aus, die Freigabe ist dann weg. Abhilfe ohne Apple-Konto: ein selbst erstelltes Zertifikat zum Signieren von Code namens „Leitstand Local Signing“ im Anmelde-Schlüsselbund (zum Beispiel mit der Schlüsselbundverwaltung: Zertifikatsassistent, Zertifikat erstellen, Typ Codesignierung). `scripts/install-local.sh` signiert damit, wenn es da ist, sonst ad-hoc. Das Zertifikat bleibt auf dem eigenen Mac und gehört nie ins Repo.
+
+**Signatur zum Weitergeben:** Das App-Paket wird beim Bauen sonst ad-hoc versiegelt (`signingIdentity: "-"` in `tauri.conf.json`). Das reicht für den eigenen Mac. Zum Weitergeben braucht es eine Signatur mit einer Developer ID und eine Beglaubigung bei Apple (Notarisierung), dafür ist ein Apple-Developer-Konto nötig. Sobald es das gibt:
 
 1. Zertifikat „Developer ID Application“ in den Schlüsselbund laden
 2. In `tauri.conf.json` `signingIdentity` auf den Namen des Zertifikats setzen
@@ -131,7 +136,7 @@ Statt 6 Slots + ✓ ✗ ✎ MODE (10 Tasten) künftig **14 Tasten**:
 | Gruppe | Tasten | Bedeutung |
 |---|---|---|
 | Agents | 4 | Zustand eines Agents, Druck zeigt ihn an |
-| Belegbar | 6 | frei zuordenbar: Projekt oder Aktion |
+| Projekte | 6 | je ein Projekt (seit 30.11.2026, vorher Projekt oder Aktion) |
 | Unten | 4 | Bestätigen, Abbrechen, Pausieren, Modell |
 
 Folgen für die Firmware (eigener PR, Protokollversion 2):
@@ -146,11 +151,30 @@ Folgen für die Firmware (eigener PR, Protokollversion 2):
 
 - **Tasten mit Namen** im Protokoll, wie oben beschrieben
 - **Abbrechen und Bestätigen** liegen nicht nebeneinander oder bekommen deutlich andere Kappen. In `critical` wirkt nur Abbrechen
-- **Agent-Tasten:** kurz zeigt die letzten Aktionen des Agents auf dem Display, lang holt sein Fenster nach vorn
+- **Agent-Tasten:** kurz zeigt die letzten Aktionen des Agents auf dem Display, lang holt sein Fenster nach vorn. *Ersetzt am 30.11.2026, siehe „Tasten am Mac“*
 - **Farben statt Display-Leiste:** jeder Agent hat eine feste Farbe, seine Taste leuchtet darin. Der Zustand steckt in der Helligkeit und Bewegung, nicht in der Farbe: gedimmt = wartet nicht, hell = arbeitet, pulsierend = braucht mich. So bleibt die Zuordnung Taste zu Agent immer gleich
-- **Belegbare Tasten sind immer projektbezogen.** Keine freien Aktionen, damit der Überblick bleibt
+- **Belegbare Tasten sind immer projektbezogen.** Keine freien Aktionen, damit der Überblick bleibt. *Ersetzt am 30.11.2026: die sechs Tasten sind jetzt Projekte*
 - **Pausieren:** kurz hält den Projekt-Timer an, lang zusätzlich Ton und Benachrichtigungen („Nicht stören“). Der Ring zeigt die Pause sichtbar an (langsam gelb pulsierend)
-- **Modell:** Druck öffnet die Auswahl, Drehrad wählt, Druck aufs Rad übernimmt, zweiter Druck auf Modell bricht ab
+- **Modell:** Druck öffnet die Auswahl, Drehrad wählt, Druck aufs Rad übernimmt, zweiter Druck auf Modell bricht ab. *Seit 30.11.2026 lang, kurz öffnet ein VS-Code-Fenster*
+
+### Tasten am Mac (30.11.2026)
+
+![Ansicht Tasten der Mac-App: Agents mit ihren Fenstern, Projekte auf P1 bis P6, Farben der unteren Tasten](screenshots/app-tasten.png)
+
+| Taste | Kurz | Lang |
+|---|---|---|
+| P1 bis P6, belegt | zum Projekt wechseln (Timer startet), seine Fenster und Agents nach vorn, die App zeigt seine Seite. Beim aktiven Projekt: Timer stoppen oder starten | Auswahl am Display, Rad wählt, Drücken bestätigt: vorderes Fenster dazu, Projekt beenden, beenden und Programme schließen, Abbrechen |
+| P1 bis P6, frei | Doppelpiep | das vordere Fenster (jede App) wird ein neues Projekt auf dieser Taste, benannt nach dem Fenster |
+| A1 bis A4, belegt | sein Fenster nach vorn, auch von einem anderen Schreibtisch oder als Tab in VS Code | entkoppeln |
+| A1 bis A4, frei | Doppelpiep | das vordere Fenster wird dieser Agent des aktiven Projekts |
+| Modell | neues VS-Code-Fenster im ersten Ordner des aktiven Projekts | Modellwahl |
+| Pausieren | Timer stoppen oder starten | |
+
+- **Agents gehören zu einem Projekt**, jedes hat eigene A1 bis A4. Leuchten nur mit Fenster.
+- **Gespeichert** in SQLite: Projekte auf Tasten, ihre Fenster und Agents bleiben über Neustarts, bis man sie lang drückend löst.
+- **Projekt beenden:** Timer stoppt, Taste wird frei, Fenster und Agents werden vergessen. Projekt, Ordner und Zeiten bleiben in der App. Mit „Programme schließen“ gehen die Fenster zu, bei VS Code nur der Tab des Agents.
+- **Farben** der Agents und der unteren Tasten in der Ansicht „Tasten“, die Projekttasten leuchten in der Projektfarbe.
+- **Grenzen:** Fenster findet die App am Titel. Ändert er sich ganz (anderer Tab im Browser), muss man neu zuordnen. Claude-Tabs in VS Code wählt sie über die Editor-Liste (Cmd+P, „edt “) und nutzt dafür kurz die Zwischenablage; währenddessen nicht tippen.
 
 ### Modell-Taste und Claude Code
 

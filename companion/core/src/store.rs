@@ -1,5 +1,5 @@
-//! SQLite storage: projects, their folders and buttons, time entries and a
-//! few settings.
+//! SQLite storage: projects, their folders and key slots, the agent
+//! windows, time entries and a few settings.
 //!
 //! A running entry carries `running = 1` and an `end` that the app moves
 //! forward every few seconds (heartbeat). If the app or the Mac dies, the
@@ -8,9 +8,8 @@
 use std::fmt;
 
 use rusqlite::{Connection, OptionalExtension, params};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-use crate::buttons::{Button, default_buttons};
 
 #[derive(Debug)]
 pub enum Error {
@@ -54,6 +53,38 @@ pub struct Entry {
     pub running: bool,
 }
 
+/// A VS Code window given to an agent key of a project (docs/COMPANION.md,
+/// "Agents"). Every project has its own A1..A4.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Agent {
+    pub n: u8,
+    /// Bundle id of the app, e.g. com.microsoft.VSCode
+    pub app: String,
+    /// Window title when it was assigned; finds the window again
+    pub title: String,
+    /// Folder name from a VS Code title (else the title); finds the window
+    /// when its title changed, e.g. because another file is in front
+    pub workspace: String,
+    pub assigned_at: i64,
+}
+
+/// A window of any app, as the Mac reports the frontmost one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AppWindow {
+    /// Bundle id, e.g. com.figma.Desktop
+    pub app: String,
+    /// Shown name of the app, e.g. Figma
+    pub app_name: String,
+    pub title: String,
+}
+
+pub const VSCODE: &str = "com.microsoft.VSCode";
+
+/// Six project keys on the device (P1..P6).
+pub const SLOTS: u8 = 6;
+/// Four agent keys (A1..A4).
+pub const AGENTS: u8 = 4;
+
 pub struct Store {
     conn: Connection,
 }
@@ -84,11 +115,31 @@ CREATE TABLE IF NOT EXISTS project_folders (
   path TEXT NOT NULL,
   PRIMARY KEY (project_id, path)
 );
-CREATE TABLE IF NOT EXISTS buttons (
+-- P1..P6: which project a key switches to. Old databases may still have the
+-- table buttons from the action keys (until 0.1.0); it is no longer read.
+CREATE TABLE IF NOT EXISTS key_slots (
+  slot INTEGER PRIMARY KEY CHECK (slot BETWEEN 1 AND 6),
+  project_id INTEGER NOT NULL UNIQUE REFERENCES projects(id)
+);
+-- A1..A4 per project. Replaces the table agents of a test build (29.11.2026)
+-- that had one set for all projects.
+DROP TABLE IF EXISTS agents;
+CREATE TABLE IF NOT EXISTS project_agents (
   project_id INTEGER NOT NULL REFERENCES projects(id),
-  slot INTEGER NOT NULL CHECK (slot BETWEEN 1 AND 6),
-  config TEXT NOT NULL,
-  PRIMARY KEY (project_id, slot)
+  n INTEGER NOT NULL CHECK (n BETWEEN 1 AND 4),
+  title TEXT NOT NULL,
+  workspace TEXT NOT NULL,
+  assigned_at INTEGER NOT NULL,
+  PRIMARY KEY (project_id, n)
+);
+-- Windows of any app that belong to a project; its key brings them up
+CREATE TABLE IF NOT EXISTS project_windows (
+  project_id INTEGER NOT NULL REFERENCES projects(id),
+  app TEXT NOT NULL,
+  app_name TEXT NOT NULL,
+  title TEXT NOT NULL,
+  assigned_at INTEGER NOT NULL,
+  PRIMARY KEY (project_id, app, title)
 );
 ";
 
@@ -112,6 +163,19 @@ fn normalize_folder(path: &str) -> Result<String, Error> {
     Ok(if p.is_empty() { "/".to_string() } else { p.to_string() })
 }
 
+/// Additive migration: old databases grow the column on start.
+fn add_column_if_missing(conn: &Connection, table: &str, column: &str, definition: &str) -> Result<(), Error> {
+    let exists: bool = conn.query_row(
+        &format!("SELECT COUNT(*) > 0 FROM pragma_table_info('{table}') WHERE name = ?1"),
+        params![column],
+        |r| r.get(0),
+    )?;
+    if !exists {
+        conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {definition}"))?;
+    }
+    Ok(())
+}
+
 impl Store {
     pub fn open(path: &std::path::Path) -> Result<Self, Error> {
         let conn = Connection::open(path)?;
@@ -126,6 +190,8 @@ impl Store {
     fn init(conn: Connection) -> Result<Self, Error> {
         conn.pragma_update(None, "foreign_keys", "ON")?;
         conn.execute_batch(SCHEMA)?;
+        // Agents of the first test build were VS Code only (29.11.2026)
+        add_column_if_missing(&conn, "project_agents", "app", "TEXT NOT NULL DEFAULT 'com.microsoft.VSCode'")?;
         Ok(Self { conn })
     }
 
@@ -141,23 +207,20 @@ impl Store {
         Ok(true)
     }
 
-    /// One-time step for databases from before the keys existed: projects
-    /// without any key get the default buttons. Runs once, so a project the
+    /// One-time step for databases from before the project keys: the first
+    /// six projects get P1..P6 in their list order. Runs once, so a key the
     /// user cleared on purpose stays empty afterwards.
-    pub fn migrate_default_buttons(&self) -> Result<(), Error> {
-        if self.setting("migrated_buttons")?.is_some() {
+    pub fn migrate_key_slots(&self) -> Result<(), Error> {
+        if self.setting("migrated_slots")?.is_some() {
             return Ok(());
         }
-        let mut stmt = self.conn.prepare(
-            "SELECT id FROM projects WHERE NOT EXISTS (SELECT 1 FROM buttons b WHERE b.project_id = projects.id)",
-        )?;
-        let ids: Vec<i64> = stmt.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
-        for id in ids {
-            for button in default_buttons() {
-                self.set_button(id, &button)?;
+        for p in self.projects()? {
+            if self.slot_of(p.id)?.is_none() {
+                let Some(slot) = self.free_slot()? else { break };
+                self.set_slot(slot, Some(p.id))?;
             }
         }
-        self.set_setting("migrated_buttons", "1")
+        self.set_setting("migrated_slots", "1")
     }
 
     // --- projects ---
@@ -170,7 +233,7 @@ impl Store {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
-    /// New projects start with the default buttons (docs/COMPANION.md).
+    /// New projects take the first free key, if there is one.
     pub fn add_project(&self, name: &str, color: &str) -> Result<i64, Error> {
         let position: i64 =
             self.conn.query_row("SELECT COALESCE(MAX(position), -1) + 1 FROM projects", [], |r| r.get(0))?;
@@ -179,8 +242,8 @@ impl Store {
             params![name, color, position],
         )?;
         let id = self.conn.last_insert_rowid();
-        for button in default_buttons() {
-            self.set_button(id, &button)?;
+        if let Some(slot) = self.free_slot()? {
+            self.set_slot(slot, Some(id))?;
         }
         Ok(id)
     }
@@ -191,8 +254,10 @@ impl Store {
     }
 
     /// Archived projects keep their time entries, they only leave the lists.
+    /// Its key becomes free for another project.
     pub fn archive_project(&self, id: i64) -> Result<(), Error> {
         self.conn.execute("UPDATE projects SET archived = 1 WHERE id = ?1", params![id])?;
+        self.conn.execute("DELETE FROM key_slots WHERE project_id = ?1", params![id])?;
         Ok(())
     }
 
@@ -204,7 +269,8 @@ impl Store {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
-    /// Back into the lists, at the end, with its entries, folders and keys.
+    /// Back into the lists, at the end, with its entries and folders. Its old
+    /// key may belong to another project by now, so it gets a free one.
     pub fn restore_project(&self, id: i64) -> Result<(), Error> {
         self.conn.execute(
             "UPDATE projects SET archived = 0,
@@ -212,6 +278,11 @@ impl Store {
              WHERE id = ?1 AND archived = 1",
             params![id],
         )?;
+        if self.slot_of(id)?.is_none()
+            && let Some(slot) = self.free_slot()?
+        {
+            self.set_slot(slot, Some(id))?;
+        }
         Ok(())
     }
 
@@ -280,38 +351,132 @@ impl Store {
         Ok(best.map(|(id, _)| id))
     }
 
-    // --- buttons ---
+    // --- project keys P1..P6 ---
 
-    pub fn buttons(&self, project_id: i64) -> Result<Vec<Button>, Error> {
-        let mut stmt = self.conn.prepare("SELECT config FROM buttons WHERE project_id = ?1 ORDER BY slot")?;
-        let rows = stmt.query_map(params![project_id], |r| r.get::<_, String>(0))?;
-        let mut out = Vec::new();
-        for row in rows {
-            // A config written by a newer app version is skipped, not fatal
-            if let Ok(button) = serde_json::from_str::<Button>(&row?) {
-                out.push(button);
+    /// Project per key, index 0 is P1.
+    pub fn slots(&self) -> Result<[Option<i64>; SLOTS as usize], Error> {
+        let mut out = [None; SLOTS as usize];
+        let mut stmt = self.conn.prepare("SELECT slot, project_id FROM key_slots")?;
+        for row in stmt.query_map([], |r| Ok((r.get::<_, u8>(0)?, r.get::<_, i64>(1)?)))? {
+            let (slot, project) = row?;
+            if (1..=SLOTS).contains(&slot) {
+                out[slot as usize - 1] = Some(project);
             }
         }
         Ok(out)
     }
 
-    pub fn button(&self, project_id: i64, slot: u8) -> Result<Option<Button>, Error> {
-        Ok(self.buttons(project_id)?.into_iter().find(|b| b.slot == slot))
+    pub fn slot_of(&self, project_id: i64) -> Result<Option<u8>, Error> {
+        Ok(self
+            .conn
+            .query_row("SELECT slot FROM key_slots WHERE project_id = ?1", params![project_id], |r| r.get(0))
+            .optional()?)
     }
 
-    pub fn set_button(&self, project_id: i64, button: &Button) -> Result<(), Error> {
-        button.validate().map_err(Error::Invalid)?;
-        let config = serde_json::to_string(button).expect("button serializes");
+    pub fn free_slot(&self) -> Result<Option<u8>, Error> {
+        Ok(self.slots()?.iter().position(Option::is_none).map(|i| i as u8 + 1))
+    }
+
+    /// Puts a project on a key (or clears the key). A project has at most one
+    /// key, so it leaves its old one; whatever was on the new key loses it.
+    pub fn set_slot(&self, slot: u8, project_id: Option<i64>) -> Result<(), Error> {
+        if !(1..=SLOTS).contains(&slot) {
+            return invalid("Es gibt nur die Tasten P1 bis P6.");
+        }
+        self.conn.execute("DELETE FROM key_slots WHERE slot = ?1", params![slot])?;
+        if let Some(id) = project_id {
+            let archived: Option<bool> = self
+                .conn
+                .query_row("SELECT archived FROM projects WHERE id = ?1", params![id], |r| r.get(0))
+                .optional()?;
+            if archived != Some(false) {
+                return invalid("Das Projekt gibt es nicht oder es ist archiviert.");
+            }
+            self.conn.execute("DELETE FROM key_slots WHERE project_id = ?1", params![id])?;
+            self.conn.execute("INSERT INTO key_slots (slot, project_id) VALUES (?1, ?2)", params![slot, id])?;
+        }
+        Ok(())
+    }
+
+    // --- agents A1..A4 ---
+
+    /// Agents of a project per key, index 0 is A1.
+    pub fn agents(&self, project_id: i64) -> Result<[Option<Agent>; AGENTS as usize], Error> {
+        let mut out: [Option<Agent>; AGENTS as usize] = Default::default();
+        let mut stmt =
+            self.conn.prepare("SELECT n, app, title, workspace, assigned_at FROM project_agents WHERE project_id = ?1")?;
+        let rows = stmt.query_map(params![project_id], |r| {
+            Ok(Agent { n: r.get(0)?, app: r.get(1)?, title: r.get(2)?, workspace: r.get(3)?, assigned_at: r.get(4)? })
+        })?;
+        for row in rows {
+            let agent = row?;
+            if (1..=AGENTS).contains(&agent.n) {
+                let i = agent.n as usize - 1;
+                out[i] = Some(agent);
+            }
+        }
+        Ok(out)
+    }
+
+    pub fn set_agent(&self, project_id: i64, n: u8, app: &str, title: &str, workspace: &str, at: i64) -> Result<(), Error> {
+        if !(1..=AGENTS).contains(&n) {
+            return invalid("Es gibt nur die Agents A1 bis A4.");
+        }
+        if workspace.trim().is_empty() {
+            return invalid("Das Fenster hat keinen Ordner im Titel.");
+        }
         self.conn.execute(
-            "INSERT INTO buttons (project_id, slot, config) VALUES (?1, ?2, ?3)
-             ON CONFLICT(project_id, slot) DO UPDATE SET config = excluded.config",
-            params![project_id, button.slot, config],
+            "INSERT INTO project_agents (project_id, n, app, title, workspace, assigned_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT(project_id, n) DO UPDATE SET app = excluded.app, title = excluded.title,
+               workspace = excluded.workspace, assigned_at = excluded.assigned_at",
+            params![project_id, n, app, title, workspace.trim(), at],
         )?;
         Ok(())
     }
 
-    pub fn clear_button(&self, project_id: i64, slot: u8) -> Result<(), Error> {
-        self.conn.execute("DELETE FROM buttons WHERE project_id = ?1 AND slot = ?2", params![project_id, slot])?;
+    pub fn clear_agent(&self, project_id: i64, n: u8) -> Result<(), Error> {
+        self.conn.execute("DELETE FROM project_agents WHERE project_id = ?1 AND n = ?2", params![project_id, n])?;
+        Ok(())
+    }
+
+    // --- windows of a project ---
+
+    pub fn windows(&self, project_id: i64) -> Result<Vec<AppWindow>, Error> {
+        let mut stmt = self.conn.prepare(
+            "SELECT app, app_name, title FROM project_windows WHERE project_id = ?1 ORDER BY assigned_at, rowid",
+        )?;
+        let rows = stmt.query_map(params![project_id], |r| {
+            Ok(AppWindow { app: r.get(0)?, app_name: r.get(1)?, title: r.get(2)? })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    pub fn add_window(&self, project_id: i64, w: &AppWindow, at: i64) -> Result<(), Error> {
+        if w.app.trim().is_empty() {
+            return invalid("Das Fenster gehört zu keiner App.");
+        }
+        self.conn.execute(
+            "INSERT INTO project_windows (project_id, app, app_name, title, assigned_at) VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(project_id, app, title) DO UPDATE SET app_name = excluded.app_name",
+            params![project_id, w.app, w.app_name, w.title, at],
+        )?;
+        Ok(())
+    }
+
+    pub fn remove_window(&self, project_id: i64, app: &str, title: &str) -> Result<(), Error> {
+        self.conn.execute(
+            "DELETE FROM project_windows WHERE project_id = ?1 AND app = ?2 AND title = ?3",
+            params![project_id, app, title],
+        )?;
+        Ok(())
+    }
+
+    /// Ends a project on the device: frees its key and forgets its windows
+    /// and agents. The project, its folders and its times stay.
+    pub fn end_project(&self, project_id: i64) -> Result<(), Error> {
+        self.conn.execute("DELETE FROM key_slots WHERE project_id = ?1", params![project_id])?;
+        self.conn.execute("DELETE FROM project_windows WHERE project_id = ?1", params![project_id])?;
+        self.conn.execute("DELETE FROM project_agents WHERE project_id = ?1", params![project_id])?;
         Ok(())
     }
 
@@ -474,7 +639,6 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::buttons::Action;
 
     fn store() -> Store {
         Store::open_in_memory().unwrap()
@@ -591,36 +755,90 @@ mod tests {
     }
 
     #[test]
-    fn old_projects_get_buttons_once() {
+    fn new_projects_take_free_keys_and_archiving_frees_them() {
         let s = store();
-        let p = s.add_project("A", "#111111").unwrap();
-        for b in s.buttons(p).unwrap() {
-            s.clear_button(p, b.slot).unwrap();
-        }
-        s.migrate_default_buttons().unwrap();
-        assert_eq!(s.buttons(p).unwrap().len(), default_buttons().len());
-        for b in s.buttons(p).unwrap() {
-            s.clear_button(p, b.slot).unwrap();
-        }
-        s.migrate_default_buttons().unwrap();
-        assert!(s.buttons(p).unwrap().is_empty(), "runs only once");
+        let ids: Vec<i64> = (0..7).map(|i| s.add_project(&format!("P{i}"), "#111111").unwrap()).collect();
+        let slots = s.slots().unwrap();
+        assert_eq!(slots, [Some(ids[0]), Some(ids[1]), Some(ids[2]), Some(ids[3]), Some(ids[4]), Some(ids[5])]);
+        assert_eq!(s.slot_of(ids[6]).unwrap(), None, "a seventh project has no key");
+        s.archive_project(ids[2]).unwrap();
+        assert_eq!(s.free_slot().unwrap(), Some(3));
+        s.restore_project(ids[2]).unwrap();
+        assert_eq!(s.slot_of(ids[2]).unwrap(), Some(3));
     }
 
     #[test]
-    fn new_projects_get_the_default_buttons() {
+    fn a_project_moves_to_its_new_key() {
         let s = store();
-        let p = s.add_project("A", "#111111").unwrap();
-        let buttons = s.buttons(p).unwrap();
-        assert_eq!(buttons.len(), default_buttons().len());
-        let custom = Button {
-            slot: 4,
-            label: "Seite".into(),
-            action: Action::Open { target: "http://localhost:8095".into(), app: String::new() },
-        };
-        s.set_button(p, &custom).unwrap();
-        assert_eq!(s.button(p, 4).unwrap(), Some(custom));
-        s.clear_button(p, 4).unwrap();
-        assert_eq!(s.button(p, 4).unwrap(), None);
+        let a = s.add_project("A", "#111111").unwrap();
+        let b = s.add_project("B", "#222222").unwrap();
+        s.set_slot(2, Some(a)).unwrap();
+        assert_eq!(s.slots().unwrap()[..2], [None, Some(a)], "A left P1, B lost P2");
+        assert_eq!(s.slot_of(b).unwrap(), None);
+        s.set_slot(2, None).unwrap();
+        assert_eq!(s.slot_of(a).unwrap(), None);
+        assert!(matches!(s.set_slot(7, Some(a)), Err(Error::Invalid(_))));
+        s.archive_project(b).unwrap();
+        assert!(matches!(s.set_slot(1, Some(b)), Err(Error::Invalid(_))), "archived");
+    }
+
+    #[test]
+    fn old_databases_get_keys_once() {
+        let s = store();
+        let a = s.add_project("A", "#111111").unwrap();
+        let b = s.add_project("B", "#222222").unwrap();
+        s.conn.execute("DELETE FROM key_slots", []).unwrap();
+        s.migrate_key_slots().unwrap();
+        assert_eq!(s.slots().unwrap()[..2], [Some(a), Some(b)]);
+        s.set_slot(1, None).unwrap();
+        s.migrate_key_slots().unwrap();
+        assert_eq!(s.slot_of(a).unwrap(), None, "runs only once");
+    }
+
+    #[test]
+    fn agents_belong_to_a_project() {
+        let s = store();
+        let a = s.add_project("A", "#111111").unwrap();
+        let b = s.add_project("B", "#222222").unwrap();
+        s.set_agent(a, 2, VSCODE, "main.rs — leitstand", "leitstand", 100).unwrap();
+        assert!(s.agents(a).unwrap()[0].is_none());
+        assert_eq!(s.agents(a).unwrap()[1].as_ref().unwrap().workspace, "leitstand");
+        assert!(s.agents(b).unwrap().iter().all(Option::is_none), "B has its own A1..A4");
+        s.set_agent(a, 2, VSCODE, "README.md — kliqtape", "kliqtape", 200).unwrap();
+        assert_eq!(s.agents(a).unwrap()[1].as_ref().unwrap().assigned_at, 200);
+        assert!(matches!(s.set_agent(a, 5, VSCODE, "x", "y", 0), Err(Error::Invalid(_))));
+        assert!(matches!(s.set_agent(a, 1, VSCODE, "x", " ", 0), Err(Error::Invalid(_))));
+        s.clear_agent(a, 2).unwrap();
+        assert!(s.agents(a).unwrap()[1].is_none());
+    }
+
+    #[test]
+    fn windows_belong_to_a_project_and_ending_it_frees_everything() {
+        let s = store();
+        let a = s.add_project("A", "#111111").unwrap();
+        let figma = AppWindow { app: "com.figma.Desktop".into(), app_name: "Figma".into(), title: "Logo".into() };
+        s.add_window(a, &figma, 10).unwrap();
+        s.add_window(a, &figma, 20).unwrap();
+        assert_eq!(s.windows(a).unwrap(), std::slice::from_ref(&figma), "the same window only once");
+        s.set_agent(a, 1, VSCODE, "x", "x", 0).unwrap();
+        s.end_project(a).unwrap();
+        assert!(s.windows(a).unwrap().is_empty());
+        assert!(s.agents(a).unwrap()[0].is_none());
+        assert_eq!(s.slot_of(a).unwrap(), None);
+        assert_eq!(s.projects().unwrap().len(), 1, "the project itself stays");
+    }
+
+    #[test]
+    fn old_agent_tables_get_the_app_column() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE project_agents (project_id INTEGER, n INTEGER, title TEXT, workspace TEXT, assigned_at INTEGER,
+               PRIMARY KEY (project_id, n));
+             INSERT INTO project_agents VALUES (1, 1, 't', 'w', 0);",
+        )
+        .unwrap();
+        let s = Store::init(conn).unwrap();
+        assert_eq!(s.agents(1).unwrap()[0].as_ref().unwrap().app, VSCODE);
     }
 
     #[test]

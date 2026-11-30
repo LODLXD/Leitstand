@@ -173,21 +173,42 @@ span.block { display: block; }
 .folders { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 4px; }
 .folders li { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .folders code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.keys { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
-.key { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; gap: 0 8px; text-align: left; padding: 8px 10px; }
-.key-num { grid-row: span 2; font: 600 18px var(--mono); color: var(--muted); align-self: center; }
-.key-label { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.key-kind { font-size: 11px; color: var(--muted); }
-.key.empty .key-label { color: var(--muted); font-weight: 400; }
-.key.active { border-color: var(--fg); box-shadow: 0 0 0 1px var(--fg); }
-.button-editor { display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
 .field { display: grid; gap: 4px; }
 .field label, .field-label { font-size: 12px; color: var(--muted); }
+
 .segmented { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; width: fit-content; }
 .seg { border: 0; border-radius: 0; background: transparent; }
 .seg + .seg { border-left: 1px solid var(--line); }
 .seg.active { background: var(--fg); color: var(--bg); }
-.output pre { max-height: 180px; overflow: auto; background: var(--hi); padding: 8px; border-radius: 6px; font: 11px/1.4 var(--mono); white-space: pre-wrap; }
+
+/* --- keys: the keypad as it sits on the device --- */
+.keypad { display: grid; gap: 10px; }
+.keypad-note { margin: 0 0 10px; }
+.keypad-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) 12px repeat(3, minmax(0, 1fr)); gap: 8px; }
+.keypad-row.bottom { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 6px; }
+.keypad-gap { display: block; }
+.keycap {
+  display: grid; gap: 6px; align-content: start; padding: 8px 10px; min-width: 0;
+  border: 1px solid var(--line); border-top: 4px solid var(--key); border-radius: 8px; background: var(--bg);
+}
+.keycap-head { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+.keycap-name { font-weight: 700; }
+.keycap-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.keycap-actions { display: flex; gap: 2px; flex-wrap: wrap; }
+.keycap-actions button { padding: 2px 6px; font-size: 12px; }
+.keycap select { width: 100%; }
+.keycap p { margin: 0; }
+.colors input.custom-color { flex: none; min-width: 0; width: 22px; height: 18px; padding: 0; border: 2px solid transparent; border-radius: 4px; background: none; cursor: pointer; }
+.colors input.custom-color.selected { border-color: var(--fg); }
+.key-help { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0 0 10px; }
+.key-help dt { font-weight: 700; }
+.key-help dd { margin: 0; }
+@media (max-width: 900px) {
+  .keypad-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .keypad-row.bottom { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .keypad-gap { display: none; }
+  .key-help { grid-template-columns: 1fr; }
+}
 .danger-zone h2 { color: var(--danger); }
 
 /* --- settings --- */
@@ -225,3 +246,4 @@ span.block { display: block; }
 .history-stack span { display: block; min-height: 2px; }
 .history-labels { display: grid; gap: 2px; font-size: 10px; color: var(--muted); text-align: center; }
 .history-labels span { overflow: hidden; white-space: nowrap; }
+#project-key { max-width: 220px; }

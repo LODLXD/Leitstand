@@ -116,6 +116,15 @@ void test_bottom_keys_follow_the_wiring() {
     expectRgb(dim(expected[i], 16), dim(expected[i], 8), dim(expected[i], 0), at(a, 0, 10 + i));
 }
 
+void test_bottom_key_colours_from_the_mac() {
+  leds::Animator a;
+  a.apply(stateFrom("{\"cmd\":\"state\",\"fkeys\":{\"confirm\":\"#ffffff\",\"model\":\"#ff00ff\"}}"), 0);
+  const uint8_t level = kMax * 70 / 100;
+  expectRgb(level, level, level, at(a, 0, config::LED_FKEY[0]));  // confirm as sent
+  expectRgb(level, 0, 0, at(a, 0, config::LED_FKEY[1]));          // cancel left out: default red
+  expectRgb(level, 0, level, at(a, 0, config::LED_FKEY[3]));      // model as sent
+}
+
 void test_flash_returns_to_previous_ring() {
   leds::Animator a;
   a.apply(stateFrom("{\"cmd\":\"state\",\"ring\":{\"color\":\"#0000ff\",\"mode\":\"solid\"}}"), 0);
@@ -157,6 +166,7 @@ int main() {
   RUN_TEST(test_agent_leds_use_their_colour);
   RUN_TEST(test_every_led_has_exactly_one_place);
   RUN_TEST(test_bottom_keys_follow_the_wiring);
+  RUN_TEST(test_bottom_key_colours_from_the_mac);
   RUN_TEST(test_flash_returns_to_previous_ring);
   RUN_TEST(test_offline_dims_ring_and_hides_the_rest);
   RUN_TEST(test_lower_brightness_setting);
