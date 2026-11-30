@@ -29,7 +29,7 @@
     "active": true,
     "targets": ["app"],
     "category": "Productivity",
-    "copyright": "2026 Aaron Penalver Höfler und Noah",
+    "copyright": "2026 Aaron Penalver Höfler und Noah Penalver Höfler",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.png"],
     "macOS": {
       "signingIdentity": "-",

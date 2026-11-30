@@ -229,4 +229,4 @@ Entwickelt mit KI-Unterstützung (Claude). Idee, Architektur, Anforderungen, Tes
 
 ## Lizenz
 
-[MIT](LICENSE), © 2026 Aaron Penalver Höfler und Noah.
+[MIT](LICENSE), © 2026 Aaron Penalver Höfler und Noah Penalver Höfler.
