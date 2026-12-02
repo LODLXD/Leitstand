@@ -1,9 +1,10 @@
 //! Which Claude Code permission requests the device keys may approve.
 //!
 //! Deny by default: anyone on the USB line can send a key press
-//! (docs/SECURITY.md), so the device only approves what is known to be
-//! harmless. Everything else is "critical": the device can only deny it,
-//! approving happens at the Mac. The rules decide on the request alone,
+//! (docs/SECURITY.md), so until the device signs its keys it only approves
+//! what changes and runs nothing: reading inside the project. Everything
+//! else is "critical": the device can only deny it, approving happens at
+//! the Mac. The rules decide on the request alone,
 //! without looking at the disk, so they stay pure and testable.
 
 use std::path::{Component, Path, PathBuf};
@@ -12,24 +13,16 @@ use serde_json::Value;
 
 use crate::assist::HookInput;
 
-/// Tools that only read inside the project.
+/// Tools that only read. Edits go to the Mac: they would run later, in a
+/// test or a commit hook, without anyone having confirmed them.
 const READ_TOOLS: [&str; 4] = ["read", "grep", "glob", "ls"];
-/// Tools that change files; approvable only inside the project.
-const EDIT_TOOLS: [&str; 4] = ["edit", "multiedit", "write", "notebookedit"];
-
-/// Files the device never approves, even inside the project: the agent
-/// rules, and manifests that decide which code builds and tests run.
-/// Every name starting with a dot (`.git`, `.github`, `.claude`, `.vscode`,
-/// `.env`, `.ssh`, ...) is protected anyway.
-const PROTECTED_FILES: [&str; 9] =
-    ["AGENTS.md", "CLAUDE.md", "package.json", "package-lock.json", "Cargo.toml", "Cargo.lock", "build.rs", "platformio.ini", "Makefile"];
 
 /// Shell commands the device may approve: the words they start with. Only
-/// commands that run no project code: tests and builds execute what the
-/// agent may just have written, so they go to the Mac. One command each,
-/// no chaining, redirection or substitution (see `words`), and every
-/// further word is checked by `word_ok`.
-const SAFE_COMMANDS: [&[&str]; 12] = [
+/// commands that only read and run no project code (tests, builds and
+/// commits with their hooks go to the Mac). One command each, no chaining,
+/// redirection or substitution (see `words`), and every further word is
+/// checked by `word_ok`.
+const SAFE_COMMANDS: [&[&str]; 10] = [
     &["pwd"],
     &["ls"],
     &["cat"],
@@ -40,8 +33,6 @@ const SAFE_COMMANDS: [&[&str]; 12] = [
     &["git", "diff"],
     &["git", "log"],
     &["git", "show"],
-    &["git", "add"],
-    &["git", "commit"],
 ];
 
 /// Options that let a safe command write files or run other programs.
@@ -62,13 +53,10 @@ fn device_may_approve(h: &HookInput) -> bool {
         let path = input("file_path").or_else(|| input("path")).unwrap_or(".");
         return path_ok(&project, path);
     }
-    if EDIT_TOOLS.contains(&tool.as_str()) {
-        return input("file_path").or_else(|| input("notebook_path")).is_some_and(|p| path_ok(&project, p));
-    }
     if tool == "bash" {
         return input("command").is_some_and(command_ok);
     }
-    // MCP servers, web access, anything new or unknown
+    // Edits, MCP servers, web access, anything new or unknown
     false
 }
 
@@ -109,7 +97,8 @@ fn path_ok(project: &Path, path: &str) -> bool {
     inside.components().all(|c| match c {
         Component::Normal(name) => {
             let name = name.to_string_lossy();
-            !name.starts_with('.') && !PROTECTED_FILES.iter().any(|p| p.eq_ignore_ascii_case(&name))
+            // `.git`, `.env`, `.ssh`, `.claude`, ... hold secrets and settings
+            !name.starts_with('.')
         }
         _ => false,
     })
@@ -125,9 +114,8 @@ fn command_ok(command: &str) -> bool {
 }
 
 /// A further word of a safe command: no option that runs or writes other
-/// things, and nothing that points outside the project or at a protected
-/// file. Commit messages are checked the same way; when in doubt the
-/// request simply goes to the Mac.
+/// things, and nothing that points outside the project or at a hidden
+/// file. When in doubt the request simply goes to the Mac.
 fn word_ok(word: &str) -> bool {
     if UNSAFE_OPTIONS.iter().any(|o| word.starts_with(o)) {
         return false;
@@ -140,7 +128,7 @@ fn word_ok(word: &str) -> bool {
         && word.split('/').all(|part| {
             // `.` alone and revision ranges like main...HEAD are fine
             let hidden = part.starts_with('.') && part != "." && !part.chars().all(|c| c == '.');
-            !hidden && !PROTECTED_FILES.iter().any(|p| p.eq_ignore_ascii_case(part))
+            !hidden
         })
 }
 
@@ -219,8 +207,6 @@ mod tests {
             "git diff main...HEAD",
             "git log --oneline -5",
             "git show --stat HEAD~1",
-            "git add companion/core/src/approval.rs",
-            "git commit -m \"fix: match tool names\"",
             "ls -la docs",
             "cat docs/SECURITY.md",
         ] {
@@ -232,7 +218,9 @@ mod tests {
     fn everything_else_in_the_shell_goes_to_the_mac() {
         for command in [
             "git push origin main",
-            // tests and builds run code the agent may just have written
+            // commits run hooks, tests and builds run project code
+            "git add companion/core/src/approval.rs",
+            "git commit -m \"fix: match tool names\"",
             "npm test",
             "npm run build",
             "cargo test -p leitstand-core --locked",
@@ -258,7 +246,7 @@ mod tests {
             "git commit -m \"$(cat msg)\"",
             "npm test `whoami`",
             "ls\nrm -rf /",
-            // outside the project or at protected files
+            // outside the project or at hidden files
             "cat /etc/passwd",
             "cat ~/.ssh/id_ed25519",
             "cat ../../.ssh/id_ed25519",
@@ -277,17 +265,23 @@ mod tests {
     }
 
     #[test]
-    fn files_inside_the_project_stay_on_the_device() {
-        assert!(!critical("Edit", json!({"file_path": format!("{DIR}/companion/core/src/approval.rs")})));
-        assert!(!critical("Write", json!({"file_path": format!("{DIR}/docs/NEW.md")})));
+    fn reading_inside_the_project_stays_on_the_device() {
         assert!(!critical("Read", json!({"file_path": format!("{DIR}/README.md")})));
+        assert!(!critical("Read", json!({"file_path": "docs/SECURITY.md"})), "relative to the project");
+        assert!(!critical("LS", json!({"path": format!("{DIR}/companion")})));
         assert!(!critical("Grep", json!({"pattern": "is_critical"})), "no path: searches the project");
         assert!(!critical("Glob", json!({"pattern": "**/*.rs", "path": "companion"})));
-        assert!(!critical("Write", json!({"file_path": "docs/NEW.md"})), "relative to the project");
     }
 
     #[test]
-    fn files_outside_or_protected_go_to_the_mac() {
+    fn every_edit_goes_to_the_mac() {
+        for tool in ["Edit", "MultiEdit", "Write", "NotebookEdit"] {
+            assert!(critical(tool, json!({"file_path": format!("{DIR}/docs/NEW.md")})), "{tool}");
+        }
+    }
+
+    #[test]
+    fn reading_outside_or_hidden_files_goes_to_the_mac() {
         for path in [
             "/Users/x/.zshrc".to_string(),
             "/Users/x/Developer/other/README.md".into(),
@@ -297,16 +291,10 @@ mod tests {
             format!("{DIR}/.claude/settings.json"),
             format!("{DIR}/.vscode/tasks.json"),
             format!("{DIR}/.env"),
-            format!("{DIR}/AGENTS.md"),
-            format!("{DIR}/claude.md"),
-            format!("{DIR}/companion/package.json"),
-            format!("{DIR}/companion/Cargo.toml"),
-            format!("{DIR}/firmware/platformio.ini"),
             "../other/x".into(),
         ] {
-            assert!(critical("Write", json!({"file_path": path})), "{path}");
+            assert!(critical("Read", json!({"file_path": path})), "{path}");
         }
-        assert!(critical("Edit", json!({})), "no path");
         assert!(critical("Read", json!({"file_path": "/Users/x/.ssh/id_ed25519"})));
         assert!(critical("Grep", json!({"pattern": "token", "path": "/Users/x"})));
     }

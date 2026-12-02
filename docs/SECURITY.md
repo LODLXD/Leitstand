@@ -11,13 +11,14 @@ Hier steht, wie der Leitstand mit **kritischen Freigaben** umgeht, also mit Akti
 - Die Firmware kann eine Freigabe weder auslösen noch bestätigen. Sie zeigt nur an (Ansicht `critical`, Ton `long`).
 - Der Sicherheitsschlüssel ist **nicht** mit dem ESP verbunden. Er steckt direkt am MacBook, ein Dock am Gerät gibt es nicht (DECISIONS.md, 29.11.2026). **Ob der Stick steckt, weiß nur der Mac.**
 - Die Firmware speichert **keine Schlüssel und keine Geheimnisse**.
-- **Freigaben für Claude Code (seit 02.12.2026):** Das Gerät gibt nur frei, was ausdrücklich als harmlos gilt. Alles andere ist kritisch und lässt sich am Gerät nur **ablehnen**. Freigeben geht dann nur am Mac im Dialog von Claude Code, bis der Sicherheitsschlüssel eingebunden ist. Das Display zeigt `! Mac / X`. Die Regeln stehen in `companion/core/src/approval.rs`:
-  - **Lesen** (Read, Grep, Glob, LS) und **Dateien ändern** (Edit, Write, MultiEdit, NotebookEdit) nur innerhalb des Projektordners.
-  - Nie am Gerät: Namen mit Punkt am Anfang (`.git`, `.github`, `.claude`, `.vscode`, `.env`, `.ssh` …), die Agent-Regeln (`AGENTS.md`, `CLAUDE.md`) und Dateien, die bestimmen, welcher Code beim Bauen und Testen läuft (`package.json`, `package-lock.json`, `Cargo.toml`, `Cargo.lock`, `build.rs`, `platformio.ini`, `Makefile`).
-  - **Befehle** nur einzeln und aus einer festen Liste von Befehlen, die keinen Projektcode ausführen: `git status/diff/log/show/add/commit`, `ls`, `cat`, `head`, `tail`, `wc`, `pwd`. **Tests und Builds** (`npm test`, `cargo test`, `pio test` …) gehen an den Mac, weil sie Code ausführen, den der Agent gerade geändert haben kann. Zurück aufs Gerät kommen sie erst mit einer zweiten Bestätigung am Mac (Touch ID oder Sicherheitsschlüssel). Verkettungen (`;`, `&&`, `|`), Umleitungen (`>`), Ersetzungen (`$( )`, Backticks), Variablen, Pfade außerhalb des Projekts und Optionen, die andere Programme starten oder Dateien schreiben (z. B. `--output`, `--ext-diff`), gehen an den Mac.
+- **Freigaben für Claude Code (seit 02.12.2026):** Solange das Gerät seine Tasten nicht signiert, gibt es allein nur frei, was **nichts ändert und nichts ausführt**. Alles andere ist kritisch und lässt sich am Gerät nur **ablehnen**. Freigeben geht dann nur am Mac im Dialog von Claude Code. Das Display zeigt `! Mac / X`. Die Regeln stehen in `companion/core/src/approval.rs`:
+  - **Lesen** (Read, Grep, Glob, LS) nur innerhalb des Projektordners und ohne Namen mit Punkt am Anfang (`.git`, `.env`, `.ssh`, `.claude` …).
+  - **Befehle** nur einzeln und aus einer festen Liste von Befehlen, die nur lesen: `git status/diff/log/show`, `ls`, `cat`, `head`, `tail`, `wc`, `pwd`. Verkettungen (`;`, `&&`, `|`), Umleitungen (`>`), Ersetzungen (`$( )`, Backticks), Variablen, Pfade außerhalb des Projekts und Optionen, die andere Programme starten oder Dateien schreiben (z. B. `--output`, `--ext-diff`), gehen an den Mac.
+  - **Dateien ändern, `git add/commit`, Tests und Builds** gehen an den Mac. Eine Änderung läuft später als Code, in einem Test oder einem Commit-Hook, ohne dass sie jemand am Mac bestätigt hätte.
   - Werkzeuge von MCP-Servern, Webzugriff (WebFetch, WebSearch) und alle unbekannten Werkzeuge gehen an den Mac.
   - Läuft eine Sitzung im Home-Ordner oder höher, gibt das Gerät gar nichts frei, weil dann „das Projekt“ der ganze Home-Ordner wäre.
   - Grenze: Geprüft wird nur der Text der Anfrage. Symbolische Links im Projekt werden nicht verfolgt.
+  - **Geplant:** Gerät und Mac werden gekoppelt, das Gerät signiert jeden Tastendruck (Schlüssel im ESP32-S3, Zähler gegen Wiederholung). Dann gibt das Gerät auch Ändern, Committen, Tests und Builds frei. Die schweren Aktionen (`git push`, Merges, `sudo`, `ssh`, Dateien außerhalb des Projekts) brauchen zusätzlich den YubiKey.
 
 ## SSH-Freigabe-Fenster
 
@@ -31,5 +32,6 @@ Wer per USB am ESP hängt, kann beliebige Events schicken, und die serielle Verb
 
 - Welcher Schlüssel (z. B. FIDO2) und wie der Mac die Berührung prüft
 - Wie lange ein SSH-Freigabe-Fenster offen bleibt und wofür es sie gibt
-- Wer die Liste der harmlosen Befehle in `approval.rs` pflegt. Neue Einträge nur, wenn sie nichts außerhalb des Projekts erreichen
+- Wer die Liste der harmlosen Befehle in `approval.rs` pflegt. Neue Einträge nur, wenn sie nur lesen
+- Kopplung von Gerät und Mac: Bisher speichert die Firmware keine Schlüssel. Mit der Kopplung ändert sich das, die Entscheidung kommt nach DECISIONS.md
 - Was nach Ablehnen mit Abbrechen beim Agent passiert
