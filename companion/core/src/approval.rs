@@ -36,7 +36,9 @@ const SAFE_COMMANDS: [&[&str]; 10] = [
 ];
 
 /// Options that let a safe command write files or run other programs.
-const UNSAFE_OPTIONS: [&str; 4] = ["--output", "--ext-diff", "--textconv", "--exec"];
+/// `--config` and `--exec-path` only work before git's subcommand, where
+/// they never match a safe command anyway; blocked here as well in case.
+const UNSAFE_OPTIONS: [&str; 6] = ["--output", "--ext-diff", "--textconv", "--exec", "--config", "--exec-path"];
 
 /// Whether a permission request may only be approved at the Mac.
 pub fn is_critical(h: &HookInput) -> bool {
@@ -227,6 +229,12 @@ mod tests {
             "cargo clippy --workspace --all-targets --locked -- -D warnings",
             ".venv/bin/pio test -e native",
             "git -C . push",
+            // config injection: git -c before the subcommand never matches a safe command
+            "git -c core.pager='sh -c \"x\"' log",
+            "git -c alias.status='!sh -c x' status",
+            "git --config-env=core.pager=X log",
+            "git log --config-env=core.pager=X",
+            "git status --exec-path=/x",
             "GIT PUSH",
             "git reset --hard",
             "git branch -D main",
