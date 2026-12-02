@@ -1201,14 +1201,14 @@ mod tests {
         let dir = "/Users/x/Developer/leitstand";
         c.assign_agent(1, Some(&vscode("Fix LEDs \u{2014} leitstand")), NOW, 0).unwrap();
         let ask = json!({"hook_event_name":"PermissionRequest","session_id":"s1","cwd":dir,
-                         "tool_name":"Bash","tool_input":{"command":"npm test"}});
+                         "tool_name":"Bash","tool_input":{"command":"git status"}});
         assert_eq!(hook(&mut c, ask.clone(), None, 0), None, "no device, no waiting");
         c.on_line(r#"{"evt":"hello","fw":"0.7.0","proto":1}"#, NOW, 0).unwrap();
         c.take_device_lines();
         let id = hook(&mut c, ask.clone(), None, 0).expect("waits");
         assert_eq!(c.take_device_lines(), [r#"{"cmd":"beep","pattern":"double"}"#]);
         let st = state(&c, NOW, NOTICE_MS);
-        assert_eq!(st["footer"], "A1 Bash: npm test  OK? / X");
+        assert_eq!(st["footer"], "A1 Bash: git status  OK? / X");
         assert_eq!(st["agents"][0]["mode"], "pulse");
         c.on_line(r#"{"evt":"key","key":"confirm","press":"short"}"#, NOW, 0).unwrap();
         assert_eq!(c.answer_for(id), Some(true));

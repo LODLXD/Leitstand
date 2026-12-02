@@ -25,9 +25,11 @@ const PROTECTED_FILES: [&str; 9] =
     ["AGENTS.md", "CLAUDE.md", "package.json", "package-lock.json", "Cargo.toml", "Cargo.lock", "build.rs", "platformio.ini", "Makefile"];
 
 /// Shell commands the device may approve: the words they start with. Only
-/// one command each, no chaining, redirection or substitution (see
-/// `words`), and every further word is checked by `word_ok`.
-const SAFE_COMMANDS: [&[&str]; 22] = [
+/// commands that run no project code: tests and builds execute what the
+/// agent may just have written, so they go to the Mac. One command each,
+/// no chaining, redirection or substitution (see `words`), and every
+/// further word is checked by `word_ok`.
+const SAFE_COMMANDS: [&[&str]; 12] = [
     &["pwd"],
     &["ls"],
     &["cat"],
@@ -40,20 +42,10 @@ const SAFE_COMMANDS: [&[&str]; 22] = [
     &["git", "show"],
     &["git", "add"],
     &["git", "commit"],
-    &["npm", "test"],
-    &["npm", "run", "build"],
-    &["npm", "run", "lint"],
-    &["npm", "run", "test"],
-    &["cargo", "test"],
-    &["cargo", "build"],
-    &["cargo", "check"],
-    &["cargo", "clippy"],
-    &["pio", "test"],
-    &[".venv/bin/pio", "test"],
 ];
 
 /// Options that let a safe command write files or run other programs.
-const UNSAFE_OPTIONS: [&str; 8] = ["--config", "-Z", "--script-shell", "--output", "--ext-diff", "--textconv", "--exec", "--target-dir"];
+const UNSAFE_OPTIONS: [&str; 4] = ["--output", "--ext-diff", "--textconv", "--exec"];
 
 /// Whether a permission request may only be approved at the Mac.
 pub fn is_critical(h: &HookInput) -> bool {
@@ -137,7 +129,7 @@ fn command_ok(command: &str) -> bool {
 /// file. Commit messages are checked the same way; when in doubt the
 /// request simply goes to the Mac.
 fn word_ok(word: &str) -> bool {
-    if UNSAFE_OPTIONS.iter().any(|o| word.starts_with(o)) || word == "-t" {
+    if UNSAFE_OPTIONS.iter().any(|o| word.starts_with(o)) {
         return false;
     }
     if word.starts_with('-') {
@@ -223,14 +215,10 @@ mod tests {
     #[test]
     fn everyday_commands_stay_on_the_device() {
         for command in [
-            "npm test",
-            "npm run build",
-            "cargo test -p leitstand-core --locked",
-            "cargo clippy --workspace --all-targets --locked -- -D warnings",
-            ".venv/bin/pio test -e native",
             "git status",
             "git diff main...HEAD",
             "git log --oneline -5",
+            "git show --stat HEAD~1",
             "git add companion/core/src/approval.rs",
             "git commit -m \"fix: match tool names\"",
             "ls -la docs",
@@ -244,6 +232,12 @@ mod tests {
     fn everything_else_in_the_shell_goes_to_the_mac() {
         for command in [
             "git push origin main",
+            // tests and builds run code the agent may just have written
+            "npm test",
+            "npm run build",
+            "cargo test -p leitstand-core --locked",
+            "cargo clippy --workspace --all-targets --locked -- -D warnings",
+            ".venv/bin/pio test -e native",
             "git -C . push",
             "GIT PUSH",
             "git reset --hard",
