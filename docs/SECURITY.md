@@ -11,7 +11,13 @@ Hier steht, wie der Leitstand mit **kritischen Freigaben** umgeht, also mit Akti
 - Die Firmware kann eine Freigabe weder auslösen noch bestätigen. Sie zeigt nur an (Ansicht `critical`, Ton `long`).
 - Der Sicherheitsschlüssel ist **nicht** mit dem ESP verbunden. Er steckt direkt am MacBook, ein Dock am Gerät gibt es nicht (DECISIONS.md, 29.11.2026). **Ob der Stick steckt, weiß nur der Mac.**
 - Die Firmware speichert **keine Schlüssel und keine Geheimnisse**.
-- **Freigaben für Claude Code (seit 02.12.2026):** Bestätigen am Gerät gibt nur unkritische Anfragen frei. Kritische Befehle (Liste `CRITICAL_COMMANDS` in `companion/core/src/assist.rs`, z. B. `git push`, `rm -r`, `sudo`, `ssh`) und alle Werkzeuge von MCP-Servern lassen sich am Gerät nur **ablehnen**. Freigeben geht nur am Mac im Dialog von Claude Code, bis der Sicherheitsschlüssel eingebunden ist. Das Display zeigt dann `! Mac / X`.
+- **Freigaben für Claude Code (seit 02.12.2026):** Das Gerät gibt nur frei, was ausdrücklich als harmlos gilt. Alles andere ist kritisch und lässt sich am Gerät nur **ablehnen**. Freigeben geht dann nur am Mac im Dialog von Claude Code, bis der Sicherheitsschlüssel eingebunden ist. Das Display zeigt `! Mac / X`. Die Regeln stehen in `companion/core/src/approval.rs`:
+  - **Lesen** (Read, Grep, Glob, LS) und **Dateien ändern** (Edit, Write, MultiEdit, NotebookEdit) nur innerhalb des Projektordners.
+  - Nie am Gerät: Namen mit Punkt am Anfang (`.git`, `.github`, `.claude`, `.vscode`, `.env`, `.ssh` …), die Agent-Regeln (`AGENTS.md`, `CLAUDE.md`) und Dateien, die bestimmen, welcher Code beim Bauen und Testen läuft (`package.json`, `package-lock.json`, `Cargo.toml`, `Cargo.lock`, `build.rs`, `platformio.ini`, `Makefile`).
+  - **Befehle** nur einzeln und aus einer festen Liste: `git status/diff/log/show/add/commit`, `npm test`, `npm run build/lint/test`, `cargo test/build/check/clippy`, `pio test`, `ls`, `cat`, `head`, `tail`, `wc`, `pwd`. Verkettungen (`;`, `&&`, `|`), Umleitungen (`>`), Ersetzungen (`$( )`, Backticks), Variablen, Pfade außerhalb des Projekts und Optionen, die andere Programme starten oder Dateien schreiben (z. B. `--config`, `--output`), gehen an den Mac.
+  - Werkzeuge von MCP-Servern, Webzugriff (WebFetch, WebSearch) und alle unbekannten Werkzeuge gehen an den Mac.
+  - Läuft eine Sitzung im Home-Ordner oder höher, gibt das Gerät gar nichts frei, weil dann „das Projekt“ der ganze Home-Ordner wäre.
+  - Grenze: Geprüft wird nur der Text der Anfrage. Symbolische Links im Projekt werden nicht verfolgt, und Tests führen Code aus, den der Agent geschrieben hat.
 
 ## SSH-Freigabe-Fenster
 
@@ -25,5 +31,5 @@ Wer per USB am ESP hängt, kann beliebige Events schicken, und die serielle Verb
 
 - Welcher Schlüssel (z. B. FIDO2) und wie der Mac die Berührung prüft
 - Wie lange ein SSH-Freigabe-Fenster offen bleibt und wofür es sie gibt
-- Welche Aktionen als kritisch gelten: erste Liste in `CRITICAL_COMMANDS`, im Zweifel ergänzen. Wer sie pflegt, ist noch offen
+- Wer die Liste der harmlosen Befehle in `approval.rs` pflegt. Neue Einträge nur, wenn sie nichts außerhalb des Projekts erreichen
 - Was nach Ablehnen mit Abbrechen beim Agent passiert

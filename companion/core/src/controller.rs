@@ -9,9 +9,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::assist::{
-    ASK_WAIT_MS, AgentState, Ask, AssistAction, Assistant, HookInput, REVIEW_TAB, agent_label, ascii, ask_text, folder_name,
-    is_critical, tab_label,
+    ASK_WAIT_MS, AgentState, Ask, AssistAction, Assistant, HookInput, REVIEW_TAB, agent_label, ascii, ask_text, folder_name, tab_label,
 };
+use crate::approval::is_critical;
 use crate::colors::Colors;
 use crate::engine::{Effect, Engine, REVIEWER, Snapshot, Totals};
 use crate::project_manager::Listed;
