@@ -33,7 +33,7 @@ export default function Today({ data, run, openProject }: { data: Overview; run:
           <span className="label">{data.running ? "Läuft" : data.slept ? "Pausiert" : "Gestoppt"}</span>
           <strong>{active?.name ?? "Kein Projekt"}</strong>
           <span className="muted">
-            Sitzung {data.running ? hours(data.session) : "-"} · Woche {hours(active?.week ?? 0)} · {data.model}
+            Sitzung {data.running ? hours(data.session) : "-"} · Woche {hours(active?.week ?? 0)}
           </span>
         </div>
         {/* Same big number as the device: today's total for the project */}

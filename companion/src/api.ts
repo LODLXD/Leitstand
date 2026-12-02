@@ -8,7 +8,6 @@ export type Overview = {
   active: number | null;
   running: boolean;
   session: number;
-  model: string;
   device: string | null;
   /** The timer stopped because the Mac slept (from, to in unix seconds). */
   slept: { project_id: number; from: number; to: number } | null;
@@ -16,8 +15,16 @@ export type Overview = {
   slots: (number | null)[];
   /** VS Code window per key A1..A4 */
   agents: (Agent | null)[];
+  /** What Claude Code does in A1..A4, from its hooks */
+  states: (AgentState | null)[];
   colors: Colors;
+  /** Permission requests wait for Bestätigen and Abbrechen */
+  approvals: boolean;
 };
+
+export type AgentState = "working" | "done" | "needs_me";
+/** VS Code windows with the extension, Claude Code hooks in place. */
+export type AssistStatus = { windows: number; hooks: boolean; approvals: boolean };
 
 export type Agent = { n: number; app: string; title: string; workspace: string; assigned_at: number };
 export type AppWindow = { app: string; app_name: string; title: string };
@@ -49,6 +56,7 @@ export const api = {
   archiveProject: (id: number) => call<void>("archive_project", { id }),
   archivedProjects: () => call<Project[]>("archived_projects"),
   restoreProject: (id: number) => call<void>("restore_project", { id }),
+  deleteProject: (id: number) => call<void>("delete_project", { id }),
   resumeAfterSleep: (keep: boolean) => call<void>("resume_after_sleep", { keep }),
   dismissSleep: () => call<void>("dismiss_sleep"),
   projectDetail: (id: number) => call<ProjectDetail>("project_detail", { id }),
@@ -59,6 +67,9 @@ export const api = {
   removeWindow: (project: number, app: string, title: string) => call<void>("remove_window", { project, app, title }),
   focusAgent: (n: number) => call<void>("focus_agent", { n }),
   setColors: (colors: Colors) => call<void>("set_colors", { colors }),
+  assistStatus: () => call<AssistStatus>("assist_status"),
+  setClaudeHooks: (on: boolean) => call<void>("set_claude_hooks", { on }),
+  setApprovals: (on: boolean) => call<void>("set_approvals", { on }),
   calendar: (from: number, to: number) => call<Calendar>("calendar", { from, to }),
   addEntry: (project: number, start: number, end: number) => call<number>("add_entry", { project, start, end }),
   updateEntry: (id: number, project: number, start: number, end: number) =>
@@ -66,8 +77,6 @@ export const api = {
   deleteEntry: (id: number) => call<void>("delete_entry", { id }),
   deviceSettings: () => call<DeviceSettings>("device_settings"),
   setDeviceSettings: (settings: DeviceSettings) => call<void>("set_device_settings", { settings }),
-  models: () => call<string[]>("models"),
-  setModel: (index: number) => call<void>("set_model", { index }),
   dataFolder: () => call<string>("data_folder"),
 };
 

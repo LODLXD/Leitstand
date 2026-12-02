@@ -4,6 +4,8 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod bridge;
+mod hooks;
 mod mac;
 
 use std::io::{ErrorKind, Read, Write};
@@ -11,9 +13,13 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use leitstand_core::assist::{Assistant, REVIEW_TAB, folder_name, tab_label};
 use leitstand_core::colors::Colors;
-use leitstand_core::controller::{Calendar, Controller, DeviceSettings, MacRequest, Overview, ProjectDetail, WindowRef};
-use leitstand_core::store::{Project, Store};
+use leitstand_core::controller::{
+    Calendar, Controller, DeviceSettings, MacRequest, Overview, ProjectDetail, WindowRef,
+};
+use leitstand_core::project_manager::{self, Listed};
+use leitstand_core::store::{AppWindow, Project, Store, VSCODE};
 use leitstand_core::time::clock;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
@@ -103,6 +109,11 @@ fn archived_projects(state: State<Shared>) -> Res<Vec<Project>> {
 }
 
 #[tauri::command]
+fn delete_project(state: State<Shared>, id: i64) -> Res<()> {
+    state.lock().delete_project(id).map_err(err)
+}
+
+#[tauri::command]
 fn restore_project(state: State<Shared>, id: i64) -> Res<()> {
     state.lock().restore_project(id).map_err(err)
 }
@@ -154,10 +165,61 @@ fn focus_agent(state: State<Shared>, n: u8) -> Res<()> {
         .cloned()
         .flatten()
         .ok_or("Dieser Agent hat noch kein Fenster.")?;
-    mac::focus_window(&WindowRef::from(&agent)).map_err(|e| {
+    show_agent(&WindowRef::from(&agent)).map_err(|e| {
         log(&format!("focus A{n} {}: {e}", agent.title));
         format!("Fenster „{}“: {e}", agent.workspace)
     })
+}
+
+/// An agent's window to the front. With the Leitstand extension in that
+/// VS Code window, the extension selects the tab (no typing); without it,
+/// the old way through Quick Open.
+fn show_agent(w: &WindowRef) -> Result<(), String> {
+    let b = bridge();
+    if w.app != VSCODE || b.windows() == 0 {
+        return mac::focus_window(w);
+    }
+    // A window without a folder has only the tab in its title. Every
+    // window is asked: the one with the tab selects it, the others say no.
+    let label = tab_label(&w.title).unwrap_or_else(|| w.title.clone());
+    // The reviewer is not a tab but Antigravity's panel
+    if label == REVIEW_TAB {
+        mac::raise_window(w)?;
+        if b.run_in(&w.workspace, "focus_gemini") != Some(true) {
+            log(&format!("gemini panel not shown in {}", w.workspace));
+        }
+        return Ok(());
+    }
+    if b.show(&label) != Some(true) {
+        log(&format!("tab not found: {label}"));
+    }
+    mac::raise_window(w)
+}
+
+static BRIDGE: std::sync::OnceLock<bridge::Bridge> = std::sync::OnceLock::new();
+
+fn bridge() -> &'static bridge::Bridge {
+    BRIDGE.get_or_init(bridge::Bridge::default)
+}
+
+/// For the Tasten view: what is connected.
+#[tauri::command]
+fn assist_status(state: State<Shared>) -> serde_json::Value {
+    serde_json::json!({
+        "windows": bridge().windows(),
+        "hooks": hooks::installed(),
+        "approvals": state.lock().approvals(),
+    })
+}
+
+#[tauri::command]
+fn set_claude_hooks(on: bool) -> Res<()> {
+    hooks::set(on)
+}
+
+#[tauri::command]
+fn set_approvals(state: State<Shared>, on: bool) -> Res<()> {
+    state.lock().set_approvals(on).map_err(err)
 }
 
 #[tauri::command]
@@ -198,16 +260,6 @@ fn device_settings(state: State<Shared>) -> DeviceSettings {
 #[tauri::command]
 fn set_device_settings(state: State<Shared>, settings: DeviceSettings) -> Res<()> {
     state.lock().set_device_settings(settings).map_err(err)
-}
-
-#[tauri::command]
-fn models(state: State<Shared>) -> Vec<&'static str> {
-    state.lock().models()
-}
-
-#[tauri::command]
-fn set_model(state: State<Shared>, index: usize) -> Res<()> {
-    state.lock().set_model(index).map_err(err)
 }
 
 #[tauri::command]
@@ -331,21 +383,61 @@ fn run_mac_request(request: MacRequest, shared: &Shared) {
         }
     };
     match request {
-        MacRequest::NewWindow { folder } => {
+        MacRequest::NewWindow { folder, assistant } => {
+            // The project's window is open: a new chat there instead of a
+            // second window (VS Code would only bring the first one back)
+            let open = folder.as_deref().and_then(|f| bridge().workspace_of_folder(f));
+            if let Some(ws) = open {
+                let w = WindowRef { app: VSCODE.into(), title: String::new(), workspace: ws.clone() };
+                if let Err(e) = mac::raise_window(&w) {
+                    log(&format!("raise {ws}: {e}"));
+                }
+                if bridge().run_in(&ws, assistant.new_chat()) != Some(true) {
+                    shared.lock().notify("Neuer Chat ging nicht", shared.ms());
+                } else if assistant == Assistant::Review {
+                    // Lock released before `report`, which locks again on an error
+                    let r = shared.lock().review_started(&ws, now(), shared.ms());
+                    report("review", r);
+                }
+                return;
+            }
             if let Err(e) = mac::new_window(folder.as_deref()) {
                 log(&format!("new window: {e}"));
+                shared.lock().notify(&e, shared.ms());
+            } else if let Some(f) = folder {
+                bridge().queue(&f, assistant.new_chat());
+                if assistant == Assistant::Review {
+                    // The new window will be named after its folder
+                    let r = shared.lock().review_started(folder_name(&f), now(), shared.ms());
+                    report("review", r);
+                }
+            }
+        }
+        MacRequest::EmptyWindow => {
+            if let Err(e) = mac::new_empty_window() {
+                log(&format!("empty window: {e}"));
                 shared.lock().notify(&e, shared.ms());
             }
         }
         MacRequest::Focus { n, window } => {
-            if let Err(e) = mac::focus_window(&window) {
+            if let Err(e) = show_agent(&window) {
                 log(&format!("focus A{n} {}: {e}", window.title));
                 shared.lock().window_missing(n, &window.workspace, shared.ms());
             }
         }
         MacRequest::FocusAll { windows } => {
-            for (title, e) in mac::focus_all(&windows) {
+            for (title, e) in mac::raise_all(&windows) {
                 log(&format!("focus {title}: {e}"));
+            }
+        }
+        MacRequest::Assist(action) => {
+            let text = match bridge().run_front(action.name()) {
+                None => Some("VS-Code-Erweiterung fehlt"),
+                Some(false) => Some("In VS Code nichts zu tun"),
+                Some(true) => None,
+            };
+            if let Some(t) = text {
+                shared.lock().notify(t, shared.ms());
             }
         }
         MacRequest::CloseAll { windows } => {
@@ -361,7 +453,9 @@ fn run_mac_request(request: MacRequest, shared: &Shared) {
         }
         MacRequest::NewProject { slot } => {
             if let Ok(w) = front() {
-                let r = shared.lock().project_from_window(slot, w.as_ref(), now(), shared.ms());
+                // Read outside the lock: the bridge and the file are slow
+                let listed = w.as_ref().and_then(listed_project);
+                let r = shared.lock().project_from_window(slot, w.as_ref(), listed.as_ref(), now(), shared.ms());
                 report("new project", r);
             }
         }
@@ -372,6 +466,21 @@ fn run_mac_request(request: MacRequest, shared: &Shared) {
             }
         }
     }
+}
+
+/// The Project Manager entry of a VS Code window, through the folders the
+/// extension reported for it. `None` for other apps, without the extension
+/// or when the list does not know the folder.
+fn listed_project(w: &AppWindow) -> Option<Listed> {
+    if w.app != VSCODE {
+        return None;
+    }
+    let (workspace, folders) = bridge().folders_in_title(&w.title)?;
+    let home = std::env::var("HOME").ok()?;
+    let json = std::fs::read_to_string(std::path::Path::new(&home).join(project_manager::PROJECTS_FILE)).ok()?;
+    let listed = project_manager::find(&json, &folders, &home);
+    log(&format!("project manager: {workspace} -> {:?}", listed.as_ref().map(|l| &l.name)));
+    listed
 }
 
 /// Heartbeat for the running entry and the menu bar title,
@@ -428,6 +537,11 @@ fn show_window(app: &AppHandle) {
 }
 
 fn main() {
+    // Claude Code calls the app as a hook: hand over and quit, no window
+    if std::env::args().nth(1).as_deref() == Some("--hook") {
+        bridge::run_hook();
+        return;
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
@@ -442,6 +556,9 @@ fn main() {
             let controller = Controller::new(store).map_err(|e| e.to_string())?;
             let shared = Shared { controller: Arc::new(Mutex::new(controller)), started: Instant::now() };
             app.manage(shared.clone());
+            if let Err(e) = bridge().start(shared.clone()) {
+                log(&format!("bridge: {e}"));
+            }
 
             let open = MenuItem::with_id(app, "open", "Leitstand öffnen", true, None::<&str>)?;
             let toggle = MenuItem::with_id(app, "toggle", "Timer starten oder stoppen", true, None::<&str>)?;
@@ -496,6 +613,7 @@ fn main() {
             archive_project,
             archived_projects,
             restore_project,
+            delete_project,
             resume_after_sleep,
             dismiss_sleep,
             project_detail,
@@ -504,6 +622,9 @@ fn main() {
             set_slot,
             clear_agent,
             focus_agent,
+            assist_status,
+            set_claude_hooks,
+            set_approvals,
             remove_window,
             set_colors,
             calendar,
@@ -512,8 +633,6 @@ fn main() {
             delete_entry,
             device_settings,
             set_device_settings,
-            models,
-            set_model,
             data_folder,
         ])
         .run(tauri::generate_context!())

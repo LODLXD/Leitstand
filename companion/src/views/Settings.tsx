@@ -4,12 +4,10 @@ import type { Run } from "../App";
 
 export default function Settings({ data, run }: { data: Overview; run: Run }) {
   const [device, setDevice] = useState<DeviceSettings | null>(null);
-  const [models, setModels] = useState<string[]>([]);
   const [folder, setFolder] = useState("");
 
   useEffect(() => {
     api.deviceSettings().then(setDevice).catch(() => {});
-    api.models().then(setModels).catch(() => {});
     api.dataFolder().then(setFolder).catch(() => {});
   }, []);
 
@@ -50,16 +48,6 @@ export default function Settings({ data, run }: { data: Overview; run: Run }) {
           </div>
         )}
         <p className="muted small">100 % entsprechen 70 % der vollen LED-Leistung. Leuchten viele LEDs hell, dimmt das Gerät alle gleichmäßig, damit USB reicht.</p>
-      </section>
-
-      <section className="card">
-        <h2>Modell</h2>
-        <p className="muted small">Steht auf dem Gerät links unten und lässt sich dort mit der Modell-Taste wechseln.</p>
-        <select id="model" aria-label="Modell" value={data.model} onChange={(e) => run(() => api.setModel(models.indexOf(e.target.value)))}>
-          {models.map((m) => (
-            <option key={m}>{m}</option>
-          ))}
-        </select>
       </section>
 
       <section className="card">

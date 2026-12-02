@@ -46,6 +46,17 @@ pub fn new_window(folder: Option<&str>) -> Result<(), String> {
     if status.success() { Ok(()) } else { Err("VS Code ließ sich nicht öffnen. Ist es installiert?".into()) }
 }
 
+/// A new empty VS Code window in the default profile, for work outside the
+/// projects (their windows keep their own profiles). VS Code calls that
+/// profile "Default"; a name it does not know would make a new empty one.
+pub fn new_empty_window() -> Result<(), String> {
+    let status = Command::new("/usr/bin/open")
+        .args(["-n", "-b", VSCODE, "--args", "--new-window", "--profile", "Default"])
+        .status()
+        .map_err(|e| format!("open: {e}"))?;
+    if status.success() { Ok(()) } else { Err("VS Code ließ sich nicht öffnen. Ist es installiert?".into()) }
+}
+
 /// The frontmost window of any app: the key is pressed while the user looks
 /// at it. `None` without a window or when it is the Leitstand window.
 pub fn front_window() -> Result<Option<AppWindow>, String> {
@@ -91,6 +102,7 @@ const FIND: &str = r#"on run argv
   set wanted to item 2 of argv
   set ws to item 3 of argv
   set doClose to (item 4 of argv) is "close"
+  set tabSearch to (item 4 of argv) is not "raise"
   set sep to " " & (character id 8212) & " "
   set seen to {}
   tell application "System Events"
@@ -102,7 +114,7 @@ const FIND: &str = r#"on run argv
       set t to name of w
       if t is missing value then set t to ""
       set end of seen to t
-      if t is wanted then
+      if wanted is not "" and t is wanted then
         set best to w
         exit repeat
       else if best is missing value and my matches(t, ws, sep) then
@@ -126,7 +138,7 @@ const FIND: &str = r#"on run argv
         repeat with mi in menu items of menu 1 of mb
           set t to name of mi
           if t is not missing value then
-            if t is wanted then
+            if wanted is not "" and t is wanted then
               set best to mi
               exit repeat
             else if best is missing value and my matches(t, ws, sep) then
@@ -145,7 +157,7 @@ const FIND: &str = r#"on run argv
       end if
     end repeat
   end tell
-  if appId is "com.microsoft.VSCode" and wanted is not "" then
+  if appId is "com.microsoft.VSCode" and wanted is not "" and tabSearch then
     if my vscodeTab(p, wanted) then
       if doClose then my closeFront(p, appId)
       return "ok"
@@ -182,7 +194,7 @@ on vscodeTab(p, wanted)
       try
         set t to name of front window of p
       end try
-      if t is wanted then
+      if wanted is not "" and t is wanted then
         set found to true
         exit repeat
       end if
@@ -225,9 +237,15 @@ pub fn focus_window(w: &WindowRef) -> Result<(), String> {
     find(w, "focus")
 }
 
+/// Only the window, never a search through VS Code tabs: the Leitstand
+/// extension picks the tab, or a project key just brings its windows.
+pub fn raise_window(w: &WindowRef) -> Result<(), String> {
+    find(w, "raise")
+}
+
 /// Several windows, the first ends on top. Returns what failed, for the log.
-pub fn focus_all(windows: &[WindowRef]) -> Vec<(String, String)> {
-    windows.iter().rev().filter_map(|w| focus_window(w).err().map(|e| (w.title.clone(), e))).collect()
+pub fn raise_all(windows: &[WindowRef]) -> Vec<(String, String)> {
+    windows.iter().rev().filter_map(|w| raise_window(w).err().map(|e| (w.title.clone(), e))).collect()
 }
 
 /// Closes the windows (ending a project with its programs). An app may still

@@ -1,6 +1,6 @@
 # Companion: die Mac-App
 
-> Stand 30.11.2026. C1 und C2 sind gebaut und laufen im Alltag auf Aarons Mac, dazu die Tasten am Mac (Projekte, Fenster, Agents je Projekt; Version 0.2.0, noch kein Release). Bauen und installieren: [unten](#bauen-installieren-signieren).
+> Stand 02.12.2026. C1 und C2 sind gebaut und laufen im Alltag auf Aarons Mac, dazu die Tasten am Mac (Projekte, Fenster, Agents je Projekt), die VS-Code-Erweiterung, Projektnamen aus dem Project Manager und A4 als Prüfer mit Gemini (Version 0.3.0, noch kein Release). Bauen und installieren: [unten](#bauen-installieren-signieren).
 
 ![Mac-App, Ansicht Heute: laufendes Projekt Kliqtape Branding mit 3:57:11, Zeitstrahl des Tages, Liste der Projekte mit Zeiten heute und in der Woche](screenshots/app-heute.png)
 
@@ -164,16 +164,23 @@ Folgen für die Firmware (eigener PR, Protokollversion 2):
 | Taste | Kurz | Lang |
 |---|---|---|
 | P1 bis P6, belegt | zum Projekt wechseln (Timer startet), seine Fenster und Agents nach vorn, die App zeigt seine Seite. Beim aktiven Projekt: Timer stoppen oder starten | Auswahl am Display, Rad wählt, Drücken bestätigt: vorderes Fenster dazu, Projekt beenden, beenden und Programme schließen, Abbrechen |
-| P1 bis P6, frei | Doppelpiep | das vordere Fenster (jede App) wird ein neues Projekt auf dieser Taste, benannt nach dem Fenster |
+| P1 bis P6, frei | Doppelpiep | das vordere Fenster (jede App) wird ein Projekt auf dieser Taste. Ein VS-Code-Fenster, das der Project Manager kennt, bekommt Name, Ordner und Bereichsfarbe von dort; hat ein Projekt den Ordner schon, kommt dieses auf die Taste. Sonst benannt nach dem Fenster |
 | A1 bis A4, belegt | sein Fenster nach vorn, auch von einem anderen Schreibtisch oder als Tab in VS Code | entkoppeln |
-| A1 bis A4, frei | Doppelpiep | das vordere Fenster wird dieser Agent des aktiven Projekts |
-| Modell | neues VS-Code-Fenster im ersten Ordner des aktiven Projekts | Modellwahl |
+| A1 bis A3, frei | Doppelpiep | das vordere Fenster wird dieser Agent des aktiven Projekts |
+| A4, frei | Prüfung: neuer Gemini-Chat (Antigravity) im Fenster des Projekts, der Prüfauftrag liegt in der Zwischenablage. A4 ist danach als „Gemini Review“ belegt, kurz holt das Fenster mit dem Gemini-Panel nach vorn | das vordere Fenster wird dieser Agent des aktiven Projekts |
+| Modell | neuer Claude-Chat im Fenster des aktiven Projekts (neues Fenster im ersten Ordner, wenn keins offen ist) | neues leeres VS-Code-Fenster im Default-Profil, für alles außerhalb der Projekte |
+
+Die Modellauswahl am Gerät ist seit 02.12.2026 entfallen: Das Modell wählt man in Claude Code selbst, Gemini kommt über A4. Das Feld links unten auf dem Display bleibt dadurch leer.
 | Pausieren | Timer stoppen oder starten | |
 
 - **Agents gehören zu einem Projekt**, jedes hat eigene A1 bis A4. Leuchten nur mit Fenster.
+- **Name eines Agents** ist der Name seines Chat-Tabs (Claude benennt den Tab nach der Sitzung), sonst der Ordner. Deshalb erst den ersten Auftrag schicken, dann zuweisen.
+- **A1 bis A3 sind Claude-Code-Sitzungen, A4 ist der Prüfer.** Ein zweites Modell (Gemini in Antigravity) prüft, was Claude geschrieben hat, bevor es nach `main` geht: nur lesen, Funde mit Datei und Zeile, zum Schluss eine kurze Erklärung der Änderung. Antigravity nimmt keinen Auftrag von außen an, deshalb legt die Erweiterung ihn in die Zwischenablage (Cmd+V, Enter).
+- **Projektnamen aus dem Project Manager:** Die App liest `projects.json` der VS-Code-Erweiterung Project Manager (alefragnani) nur, schreibt sie nie. Der Ordner kommt von der Leitstand-Erweiterung im Fenster; ein Eintrag mit `.code-workspace` steht für den Ordner, in dem die Datei liegt. Bereichsfarben: Web & App gelb, Infra & GitOps rot, Hardware & System violett, Unity & C# grün, GitHub & Profile grau. Liegt die Liste woanders (`projectManager.projectsLocation`), gilt wie vorher der Fenstertitel.
 - **Gespeichert** in SQLite: Projekte auf Tasten, ihre Fenster und Agents bleiben über Neustarts, bis man sie lang drückend löst.
 - **Projekt beenden:** Timer stoppt, Taste wird frei, Fenster und Agents werden vergessen. Projekt, Ordner und Zeiten bleiben in der App. Mit „Programme schließen“ gehen die Fenster zu, bei VS Code nur der Tab des Agents.
 - **Farben** der Agents und der unteren Tasten in der Ansicht „Tasten“, die Projekttasten leuchten in der Projektfarbe.
+- **Profilname im Titel:** VS Code hängt in Fenstern mit eigenem Profil dessen Namen an den Titel an. Die Agent-Tasten lesen den Ordner aus dem Titel, deshalb in VS Code `window.title` ohne `${profileName}` setzen (für alle Profile): `${dirty}${activeEditorShort}${separator}${rootName}${separator}${appName}`. Die Projekttaste findet den Ordner auch mit Profilnamen.
 - **Grenzen:** Fenster findet die App am Titel. Ändert er sich ganz (anderer Tab im Browser), muss man neu zuordnen. Claude-Tabs in VS Code wählt sie über die Editor-Liste (Cmd+P, „edt “) und nutzt dafür kurz die Zwischenablage; währenddessen nicht tippen.
 
 ### Modell-Taste und Claude Code

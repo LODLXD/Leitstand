@@ -8,6 +8,8 @@ export default function Projects({ data, run, focus, newSlot }: { data: Overview
   const [selected, setSelected] = useState<number | null>(focus ?? data.active ?? data.projects[0]?.id ?? null);
   const [adding, setAdding] = useState(newSlot != null);
   const [archived, setArchived] = useState<Project[]>([]);
+  // Deleting is for good: the first click only asks
+  const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
   const loadArchived = useCallback(async () => setArchived(await api.archivedProjects()), []);
   // Reload when the number of projects changes (archived or restored)
   useEffect(() => {
@@ -65,9 +67,29 @@ export default function Projects({ data, run, focus, newSlot }: { data: Overview
                 <li key={p.id} className="archived">
                   <span className="swatch" style={{ background: p.color }} aria-hidden="true" />
                   <span className="name">{p.name}</span>
-                  <button className="ghost" onClick={() => run(() => api.restoreProject(p.id))} aria-label={`${p.name} wiederherstellen`}>
-                    Wiederherstellen
-                  </button>
+                  {confirmDelete === p.id ? (
+                    <>
+                      <button
+                        className="danger"
+                        onClick={() => run(() => api.deleteProject(p.id)).then(() => loadArchived())}
+                        aria-label={`${p.name} endgültig löschen, mit allen Zeiten`}
+                      >
+                        Endgültig löschen, mit Zeiten
+                      </button>
+                      <button className="ghost" onClick={() => setConfirmDelete(null)}>
+                        Abbrechen
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button className="ghost" onClick={() => run(() => api.restoreProject(p.id))} aria-label={`${p.name} wiederherstellen`}>
+                        Wiederherstellen
+                      </button>
+                      <button className="ghost" onClick={() => setConfirmDelete(p.id)} aria-label={`${p.name} löschen`}>
+                        Löschen …
+                      </button>
+                    </>
+                  )}
                 </li>
               ))}
             </ul>
