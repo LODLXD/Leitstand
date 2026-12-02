@@ -126,7 +126,7 @@ Alles außer `main.cpp` kommt ohne `Arduino.h` aus und läuft in den Tests auf d
 
 ## Sicherheit
 
-Kritische Freigaben eines Agents (z. B. `git push origin main`) gehen **nur über einen Sicherheitsschlüssel** an einer eigenen Buchse am MacBook, nie über Drehrad oder Tasten. Die USB-Verbindung ist nicht abgesichert, darum darf kein Event vom Gerät allein reichen. In der Ansicht `critical` sendet die Firmware zusätzlich nur noch Abbrechen zum Ablehnen. Den Stick erkennt nur der Mac, das Gerät speichert keine Geheimnisse. Details in [docs/SECURITY.md](docs/SECURITY.md), Meldeweg für Lücken in [SECURITY.md](SECURITY.md).
+Kritische Freigaben eines Agents (z. B. `git push origin main`) gehen **nur über einen Sicherheitsschlüssel** an einer eigenen Buchse am MacBook, nie über Drehrad oder Tasten. Die USB-Verbindung ist nicht abgesichert, darum darf kein Event vom Gerät allein reichen. In der Ansicht `critical` sendet die Firmware zusätzlich nur noch Abbrechen zum Ablehnen. Den Stick erkennt nur der Mac. Gerät und Mac sind gekoppelt: Das Gerät signiert jeden Tastendruck, sein einziges Geheimnis ist dieser Kopplungsschlüssel. Details in [docs/SECURITY.md](docs/SECURITY.md), Meldeweg für Lücken in [SECURITY.md](SECURITY.md).
 
 ## Entwicklung
 

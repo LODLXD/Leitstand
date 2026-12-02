@@ -19,6 +19,8 @@ enum class CommandType : uint8_t {
   Brightness,
   Sound,
   Ping,
+  Pair,     // new key from the Mac, waits for both keys on the device
+  Session,  // nonce for signing the events of this connection
 };
 
 struct Command {
@@ -29,6 +31,8 @@ struct Command {
   bool hasLeds = false;
   int ledsPercent = 0;
   bool soundOn = true;
+  // Pair: the key, Session: the nonce, both as hex as sent (checked later)
+  char hex[65] = "";
 };
 
 // Parses one line. For a "state" command the result is written to `state`
@@ -48,7 +52,9 @@ const char* keyName(config::KeyGroup key);
 
 // Event lines, each ends with '\n'. Return the length written (0 if the
 // buffer is too small).
-size_t formatHello(char* out, size_t size, const char* firmwareVersion, int protocolVersion);
+size_t formatHello(char* out, size_t size, const char* firmwareVersion, int protocolVersion, bool paired);
+// Sent (signed with the new key) once both keys accepted it.
+size_t formatPaired(char* out, size_t size);
 size_t formatKey(char* out, size_t size, config::KeyGroup key, uint8_t n, bool longPress);
 size_t formatKnobTurn(char* out, size_t size, int delta);
 size_t formatKnobPress(char* out, size_t size, bool longPress);

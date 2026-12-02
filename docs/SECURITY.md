@@ -10,9 +10,28 @@ Hier steht, wie der Leitstand mit **kritischen Freigaben** umgeht, also mit Akti
 - Beim Wechsel in `critical` piept die Firmware selbst einmal `long`, damit die Freigabe nicht unbemerkt wartet.
 - Die Firmware kann eine Freigabe weder auslösen noch bestätigen. Sie zeigt nur an (Ansicht `critical`, Ton `long`).
 - Der Sicherheitsschlüssel ist **nicht** mit dem ESP verbunden. Er steckt direkt am MacBook, ein Dock am Gerät gibt es nicht (DECISIONS.md, 29.11.2026). **Ob der Stick steckt, weiß nur der Mac.**
-- Die Firmware speichert **keine Schlüssel und keine Geheimnisse**.
-- **Freigaben für Claude Code (seit 02.12.2026):** Fragt Claude Code nach einer Erlaubnis, zeigt das Gerät sie an (`! Mac / X`) und piept. **Abbrechen lehnt ab, Bestätigen gibt nichts frei.** Erlauben geht nur im Dialog von Claude Code am Mac. Grund: Tastendrücke kommen unsigniert über USB und lassen sich fälschen. Jede Regel, welche Anfragen „harmlos genug“ fürs Gerät wären, hatte Lücken (Code in Tests und Commit-Hooks, Git-Einstellungen, symbolische Links).
-  - **Geplant:** Gerät und Mac werden gekoppelt, das Gerät signiert jeden Tastendruck (Schlüssel im ESP32-S3, Zähler gegen Wiederholung). Dann gibt das Gerät Ändern, Committen, Tests und Builds im Projekt frei. Die schweren Aktionen (`git push`, Merges, `sudo`, `ssh`, Dateien außerhalb des Projekts) brauchen zusätzlich den YubiKey, Werkzeuge von MCP-Servern und unbekannte Werkzeuge bleiben am Mac.
+- Die Firmware speichert **genau ein Geheimnis: den Kopplungsschlüssel** (seit Firmware 0.8.0, DECISIONS.md vom 02.12.2026). Sonst keine Schlüssel und keine Daten.
+
+## Kopplung und signierte Tastendrücke (seit 02.12.2026)
+
+Tastendrücke kommen über USB, und jedes Gerät an der Leitung könnte sich als Leitstand ausgeben. Darum werden Gerät und Mac gekoppelt, und das Gerät signiert jeden Tastendruck.
+
+- **Koppeln:** In der Mac-App unter Einstellungen „Leitstand koppeln“. Der Mac erzeugt einen zufälligen Schlüssel (32 Byte) und schickt ihn ans Gerät (`pair`). Das Gerät übernimmt ihn **nur, wenn Bestätigen und Abbrechen 3 Sekunden gleichzeitig gehalten werden**. Beide zeigen dabei denselben sechsstelligen Code zum Vergleichen. Ohne Bestätigung verfällt die Anfrage nach einer Minute. Das Gerät bestätigt mit einem `paired`, das schon mit dem neuen Schlüssel signiert ist.
+- **Ablage:** Auf dem Mac im **Schlüsselbund** (Dienst `io.github.lodlxd.leitstand`), nie in Datenbank, Log oder Einstellungen. Auf dem ESP32-S3 im NVS (überschreibbar). Neu koppeln ersetzt den Schlüssel auf beiden Seiten. Später soll er in die eFuse des ESP32-S3 (nicht auslesbar, aber endgültig), erst nach ausdrücklicher Entscheidung.
+- **Signieren:** Bei jeder Verbindung schickt der Mac eine neue Zufallszahl (`session`, 16 Byte). Das Gerät hängt an jedes Event einen Zähler und eine Signatur: HMAC-SHA256 mit dem Schlüssel über die Zufallszahl und die Zeile bis zum Zähler, gekürzt auf 16 Byte (PROTOCOL.md).
+- **Prüfen:** Hat der Mac einen Schlüssel, nimmt er **nur noch gültig signierte Events** an, mit steigendem Zähler. Unsignierte, falsch signierte und wiederholte Events (auch Drehrad und Projekttasten) ignoriert er und zeigt „Ungueltige Taste ignoriert“. Eine aufgezeichnete Zeile ist mit der nächsten Verbindung wertlos.
+- **Ohne Kopplung** werden Events ungeprüft angenommen wie bisher, aber das Gerät gibt **nichts** frei.
+- **Grenzen:** Ein fremdes Gerät kann die Verbindung stören (eigenes `hello`, dann sind die Tasten des echten Geräts ungültig), aber nichts auslösen. Wer den Schlüssel aus dem Flash des ESP ausliest (Gerät in der Hand) oder Schadsoftware auf dem Mac hat, kann signieren. Gegen Letzteres hilft auch der Dialog von VS Code nicht.
+
+## Freigaben für Claude Code
+
+Fragt Claude Code nach einer Erlaubnis, zeigt das Gerät sie an und piept. **Abbrechen lehnt immer ab.** Bestätigen erlaubt nur, wenn das Gerät gekoppelt ist und die Anfrage zum Alltag im Projekt gehört (`OK? / X` am Display). Alles andere ist kritisch (`! Mac / X`): Bestätigen zeigt dann „Freigeben nur am Mac“, erlauben geht nur im Dialog von Claude Code. Die Regeln stehen in `companion/core/src/approval.rs`:
+
+- **Am Gerät (gekoppelt):** Dateien lesen und ändern (Read, Grep, Glob, LS, Edit, Write, MultiEdit, NotebookEdit) innerhalb des Projektordners. Befehle einzeln aus einer festen Liste: `git status/diff/log/show/add/commit`, `npm test`, `npm run build/lint/test`, `cargo test/build/check/clippy`, `pio test/run`, `tools/preview.sh`, `ls`, `cat`, `head`, `tail`, `wc`, `pwd`.
+- **Nur am Mac:** alles außerhalb des Projekts, Namen mit Punkt am Anfang (`.git`, `.github`, `.claude`, `.vscode`, `.env`, `.ssh` …), die Agent-Regeln (`AGENTS.md`, `CLAUDE.md`), alle anderen Befehle (`git push`, `gh pr merge`, `rm`, `sudo`, `ssh`, `curl` …), Verkettungen (`;`, `&&`, `|`), Umleitungen (`>`), Ersetzungen (`$( )`, Backticks), Variablen und Optionen, die andere Programme starten oder Dateien schreiben (z. B. `--config`, `--output`, `--script-shell`). Dazu Werkzeuge von MCP-Servern, Webzugriff und unbekannte Werkzeuge.
+- Läuft eine Sitzung im Home-Ordner oder höher, gibt das Gerät gar nichts frei.
+- Geprüft wird nur der Text der Anfrage, symbolische Links im Projekt werden nicht verfolgt. Wer am Gerät bestätigt, sieht nur eine Zeile: Was man nicht versteht, gibt man am Mac frei.
+- **Als Nächstes:** Die schweren Aktionen (`git push`, Merges, `sudo`, `ssh`) sollen mit Gerät **und** YubiKey freigebbar werden.
 
 ## SSH-Freigabe-Fenster
 
@@ -26,5 +45,5 @@ Wer per USB am ESP hängt, kann beliebige Events schicken, und die serielle Verb
 
 - Welcher Schlüssel (z. B. FIDO2) und wie der Mac die Berührung prüft
 - Wie lange ein SSH-Freigabe-Fenster offen bleibt und wofür es sie gibt
-- Kopplung von Gerät und Mac: Bisher speichert die Firmware keine Schlüssel. Mit der Kopplung ändert sich das, die Entscheidung kommt nach DECISIONS.md
+- Wann der Kopplungsschlüssel in die eFuse kommt (endgültig, sechs Plätze)
 - Was nach Ablehnen mit Abbrechen beim Agent passiert

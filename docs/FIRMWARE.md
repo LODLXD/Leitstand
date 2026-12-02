@@ -379,4 +379,4 @@ Zusätzlich `tools/sim.py` (Python, `pyserial`) anlegen: verbindet sich mit `/de
 - Wissen über Agents, Apps, Fenster
 - Netzwerk (WLAN/Bluetooth bleiben aus)
 - Speichern von Daten im Flash (außer evtl. Helligkeit)
-- **Erkennen des Sicherheitsschlüssels.** Der Stick steckt an einer eigenen Buchse am MacBook, nicht am Gerät. Ob er steckt, weiß nur der Mac. Sie speichert **keine Schlüssel und keine Geheimnisse**.
+- **Erkennen des Sicherheitsschlüssels.** Der Stick steckt an einer eigenen Buchse am MacBook, nicht am Gerät. Ob er steckt, weiß nur der Mac. Einziges Geheimnis im Flash ist der Kopplungsschlüssel (SECURITY.md).

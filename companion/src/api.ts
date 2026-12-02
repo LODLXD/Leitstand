@@ -20,6 +20,17 @@ export type Overview = {
   colors: Colors;
   /** Permission requests show on the device, Abbrechen denies them */
   approvals: boolean;
+  pairing: Pairing;
+};
+
+/** Pairing with the device: only signed key presses count (docs/SECURITY.md). */
+export type Pairing = {
+  /** This Mac has a key */
+  paired: boolean;
+  /** The connected device says it has one */
+  device_paired: boolean;
+  /** Six digits while the device waits for Bestätigen + Abbrechen */
+  code: string | null;
 };
 
 export type AgentState = "working" | "done" | "needs_me";
@@ -70,6 +81,8 @@ export const api = {
   assistStatus: () => call<AssistStatus>("assist_status"),
   setClaudeHooks: (on: boolean) => call<void>("set_claude_hooks", { on }),
   setApprovals: (on: boolean) => call<void>("set_approvals", { on }),
+  startPairing: () => call<string>("start_pairing"),
+  unpair: () => call<void>("unpair"),
   calendar: (from: number, to: number) => call<Calendar>("calendar", { from, to }),
   addEntry: (project: number, start: number, end: number) => call<number>("add_entry", { project, start, end }),
   updateEntry: (id: number, project: number, start: number, end: number) =>

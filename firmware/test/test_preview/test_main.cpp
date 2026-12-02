@@ -48,6 +48,9 @@ const Example kExamples[] = {
      "{\"cmd\":\"state\",\"view\":\"critical\",\"header\":{\"title\":\"Kritische Freigabe\"},"
      "\"lines\":[{\"text\":\"Kliqtape \xC2\xB7 Agent 2\"},{\"text\":\"git push\"},{\"text\":\"origin main\"}],"
      "\"footer\":\"Stick beruehren \xC2\xB7 Abbrechen zum Ablehnen\"}"},
+    // Example key 00..1f, never a real one
+    {"ansicht-pairing",
+     "{\"cmd\":\"pair\",\"key\":\"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f\"}"},
     {"ansicht-boot", nullptr},
     {"ansicht-offline", nullptr},
 };

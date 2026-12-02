@@ -79,6 +79,9 @@ pub struct Ask {
     /// For the footer, ASCII
     pub text: String,
     pub since_ms: u64,
+    /// Only Abbrechen works on the device: not paired, or the request is
+    /// beyond what the device may approve (approval.rs, docs/SECURITY.md)
+    pub critical: bool,
 }
 
 /// What the model key starts. A4 has its own request (`MacRequest::Review`).

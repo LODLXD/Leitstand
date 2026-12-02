@@ -2,6 +2,18 @@
 
 Alle wichtigen Änderungen an der Firmware. Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [SemVer](https://semver.org/lang/de/). Die Version oben muss mit `FW_VERSION` in `firmware/src/version.h` übereinstimmen, sonst bricht die CI ab.
 
+## [0.8.0] - 2026-12-02
+
+### Hinzugefügt
+
+- Kopplung mit dem Mac: `pair` zeigt einen sechsstelligen Code (Ansicht `pairing`), Bestätigen + Abbrechen 3 s gehalten übernimmt den Schlüssel, gespeichert im NVS. Danach meldet das Gerät `paired`
+- Signierte Events: Nach `session` hängt ein gekoppeltes Gerät an jedes Event `ctr` und `sig` (HMAC-SHA256), eigene SHA-256-Implementierung mit Tests in `env:native`
+- `hello` meldet `paired`
+
+### Geändert
+
+- Protokoll 3 (PROTOCOL.md). Ein gekoppeltes Gerät ohne `session` sendet keine Events
+
 ## [0.7.0] - 2026-11-30
 
 ### Hinzugefügt

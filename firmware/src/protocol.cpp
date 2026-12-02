@@ -184,6 +184,15 @@ Command parseLine(const char* line, State& state) {
     }
   } else if (equals(cmd, "ping")) {
     command.type = CommandType::Ping;
+  } else if (equals(cmd, "pair") || equals(cmd, "session")) {
+    const char* field = equals(cmd, "pair") ? "key" : "nonce";
+    const char* hex = obj[field].is<const char*>() ? obj[field].as<const char*>() : nullptr;
+    if (hex != nullptr && strlen(hex) < sizeof(command.hex)) {
+      strcpy(command.hex, hex);
+      command.type = equals(cmd, "pair") ? CommandType::Pair : CommandType::Session;
+    } else {
+      command.type = CommandType::Unknown;
+    }
   } else {
     command.type = CommandType::Unknown;
   }
@@ -203,11 +212,14 @@ size_t finish(int written, size_t size) {
 
 }  // namespace
 
-size_t formatHello(char* out, size_t size, const char* firmwareVersion, int protocolVersion) {
-  return finish(snprintf(out, size, "{\"evt\":\"hello\",\"fw\":\"%s\",\"proto\":%d,\"display\":\"dwin480x272\"}\n",
-                         firmwareVersion, protocolVersion),
-                size);
+size_t formatHello(char* out, size_t size, const char* firmwareVersion, int protocolVersion, bool paired) {
+  return finish(
+      snprintf(out, size, "{\"evt\":\"hello\",\"fw\":\"%s\",\"proto\":%d,\"display\":\"dwin480x272\",\"paired\":%s}\n",
+               firmwareVersion, protocolVersion, paired ? "true" : "false"),
+      size);
 }
+
+size_t formatPaired(char* out, size_t size) { return finish(snprintf(out, size, "{\"evt\":\"paired\"}\n"), size); }
 
 const char* keyName(config::KeyGroup key) {
   switch (key) {

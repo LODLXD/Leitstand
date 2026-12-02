@@ -1,6 +1,6 @@
 # Companion: die Mac-App
 
-> Stand 02.12.2026. C1 und C2 sind gebaut und laufen im Alltag auf Aarons Mac, dazu die Tasten am Mac (Projekte, Fenster, Agents je Projekt), die VS-Code-Erweiterung, Projektnamen aus dem Project Manager und A4 als Prüfer mit Gemini (Version 0.3.0, noch kein Release). Bauen und installieren: [unten](#bauen-installieren-signieren).
+> Stand 02.12.2026. C1 und C2 sind gebaut und laufen im Alltag auf Aarons Mac, dazu die Tasten am Mac (Projekte, Fenster, Agents je Projekt), die VS-Code-Erweiterung, Projektnamen aus dem Project Manager und A4 als Prüfer mit Gemini, seit 0.4.0 auch Kopplung mit dem Gerät und Freigaben über signierte Tasten (SECURITY.md). Noch kein Release. Bauen und installieren: [unten](#bauen-installieren-signieren).
 
 ![Mac-App, Ansicht Heute: laufendes Projekt Kliqtape Branding mit 3:57:11, Zeitstrahl des Tages, Liste der Projekte mit Zeiten heute und in der Woche](screenshots/app-heute.png)
 

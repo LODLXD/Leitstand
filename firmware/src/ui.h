@@ -60,6 +60,8 @@ struct Screen {
 void layoutState(const State& state, Screen& out);
 void layoutBoot(const char* version, Screen& out);
 void layoutOffline(Screen& out);
+// The six digits to compare with the Mac, e.g. "123 456"
+void layoutPairing(const char* code, Screen& out);
 
 class Renderer {
  public:

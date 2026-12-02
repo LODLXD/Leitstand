@@ -6,7 +6,7 @@ import { ColorPicker } from "./Projects";
 type Bottom = "confirm" | "pause" | "cancel" | "model";
 // Left to right as on the device (docs/FIRMWARE.md, section 3)
 const BOTTOM: { key: Bottom; label: string; short: string; long: string }[] = [
-  { key: "confirm", label: "Bestätigen", short: "Änderungen annehmen (Claude-Freigaben nur am Mac)", long: "" },
+  { key: "confirm", label: "Bestätigen", short: "Claude-Freigabe erteilen (gekoppelt), sonst Änderungen annehmen", long: "" },
   { key: "pause", label: "Pausieren", short: "Timer stoppen oder starten", long: "" },
   { key: "cancel", label: "Abbrechen", short: "Freigabe ablehnen, sonst Änderungen verwerfen", long: "Gemini stoppen" },
   { key: "model", label: "Modell", short: "neuer Claude-Chat im Projektfenster", long: "neues leeres VS-Code-Fenster (Default-Profil)" },
@@ -163,8 +163,9 @@ export default function Keys({ data, run }: { data: Overview; run: Run }) {
                 checked={data.approvals}
                 onChange={(e) => run(() => api.setApprovals(e.target.checked))}
               />{" "}
-              Fragt Claude nach einer Erlaubnis, steht sie unten am Display und das Gerät piept. Abbrechen lehnt ab, erlauben geht
-              nur im Dialog in VS Code: Tastendrücke über USB lassen sich fälschen, bis das Gerät sie signiert.
+              Fragt Claude nach einer Erlaubnis, steht sie unten am Display und das Gerät piept. Abbrechen lehnt ab. Bestätigen
+              erlaubt nur, wenn das Gerät gekoppelt ist (Einstellungen) und es um Alltägliches im Projekt geht. Steht „! Mac“ am
+              Display, geht erlauben nur im Dialog in VS Code.
             </label>
           </dd>
         </dl>

@@ -203,10 +203,31 @@ void test_key_table_matches_the_layout() {
   }
 }
 
+void test_pair_and_session_commands() {
+  State state;
+  resetState(state);
+  protocol::Command c = protocol::parseLine("{\"cmd\":\"pair\",\"key\":\"abcd\"}", state);
+  TEST_ASSERT_EQUAL(static_cast<int>(CommandType::Pair), static_cast<int>(c.type));
+  TEST_ASSERT_EQUAL_STRING("abcd", c.hex);
+  c = protocol::parseLine("{\"cmd\":\"session\",\"nonce\":\"00ff\"}", state);
+  TEST_ASSERT_EQUAL(static_cast<int>(CommandType::Session), static_cast<int>(c.type));
+  TEST_ASSERT_EQUAL_STRING("00ff", c.hex);
+  // Missing, wrong type or too long: ignored
+  TEST_ASSERT_EQUAL(static_cast<int>(CommandType::Unknown), static_cast<int>(parse("{\"cmd\":\"pair\"}")));
+  TEST_ASSERT_EQUAL(static_cast<int>(CommandType::Unknown), static_cast<int>(parse("{\"cmd\":\"session\",\"nonce\":5}")));
+  char longKey[120] = "{\"cmd\":\"pair\",\"key\":\"";
+  for (int i = 0; i < 70; ++i) strcat(longKey, "a");
+  strcat(longKey, "\"}");
+  TEST_ASSERT_EQUAL(static_cast<int>(CommandType::Unknown), static_cast<int>(parse(longKey)));
+}
+
 void test_event_lines() {
   char line[96];
-  protocol::formatHello(line, sizeof(line), "0.3.0", 2);
-  TEST_ASSERT_EQUAL_STRING("{\"evt\":\"hello\",\"fw\":\"0.3.0\",\"proto\":2,\"display\":\"dwin480x272\"}\n", line);
+  protocol::formatHello(line, sizeof(line), "0.8.0", 3, true);
+  TEST_ASSERT_EQUAL_STRING("{\"evt\":\"hello\",\"fw\":\"0.8.0\",\"proto\":3,\"display\":\"dwin480x272\",\"paired\":true}\n",
+                           line);
+  protocol::formatPaired(line, sizeof(line));
+  TEST_ASSERT_EQUAL_STRING("{\"evt\":\"paired\"}\n", line);
   protocol::formatKey(line, sizeof(line), KeyGroup::Agent, 2, false);
   TEST_ASSERT_EQUAL_STRING("{\"evt\":\"key\",\"key\":\"agent\",\"n\":2,\"press\":\"short\"}\n", line);
   protocol::formatKey(line, sizeof(line), KeyGroup::Slot, 6, true);
@@ -242,6 +263,7 @@ int main() {
   RUN_TEST(test_invalid_lights_stay_off);
   RUN_TEST(test_critical_only_lets_cancel_through);
   RUN_TEST(test_key_table_matches_the_layout);
+  RUN_TEST(test_pair_and_session_commands);
   RUN_TEST(test_event_lines);
   return UNITY_END();
 }

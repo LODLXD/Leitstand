@@ -489,6 +489,10 @@ void layoutBoot(const char* version, Screen& out) {
 
 void layoutOffline(Screen& out) { layoutCentered(out, View::Offline, "Nicht verbunden", Font::F16x32, 120, nullptr, 0); }
 
+void layoutPairing(const char* code, Screen& out) {
+  layoutCentered(out, View::Pairing, code, Font::F32x64, 70, "Bestaetigen + Abbrechen 3 s halten", 170);
+}
+
 bool Renderer::render(const Screen& next, gfx::Canvas& canvas) {
   bool drew = false;
   if (!valid_ || !sameFrame(previous_, next)) {

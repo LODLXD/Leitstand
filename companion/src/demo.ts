@@ -84,7 +84,7 @@ function overview() {
     active: 1,
     running: true,
     session: now() - runningStart,
-    device: "Firmware 0.7.0, Protokoll 2",
+    device: "Firmware 0.8.0, Protokoll 3",
     // ?slept shows the question after a sleep
     slept: new URLSearchParams(location.search).has("slept") ? { project_id: 1, from: at(0, 12, 35), to: at(0, 13, 5) } : null,
     slots,
@@ -92,6 +92,7 @@ function overview() {
     states: ["working", "needs_me", null, null],
     colors,
     approvals: true,
+    pairing: { paired: true, device_paired: true, code: null },
   };
 }
 
