@@ -114,11 +114,12 @@ pub const CRITICAL_COMMANDS: [&str; 20] = [
 /// Whether a permission request may only be approved at the Mac. Tools of
 /// MCP servers count as critical: they can do anything outside this Mac.
 pub fn is_critical(h: &HookInput) -> bool {
-    let tool = h.tool_name.as_deref().unwrap_or("");
+    // Case-insensitive: a differently spelled name must never slip through
+    let tool = h.tool_name.as_deref().unwrap_or("").to_ascii_lowercase();
     if tool.starts_with("mcp__") {
         return true;
     }
-    if tool != "Bash" {
+    if tool != "bash" {
         return false;
     }
     let command = h.tool_input.as_ref().and_then(|i| i.get("command")).and_then(Value::as_str).unwrap_or("");

@@ -1242,11 +1242,16 @@ mod tests {
             c.on_line(r#"{"evt":"key","key":"cancel","press":"short"}"#, NOW, 0).unwrap();
             assert_eq!(c.answer_for(id), Some(false), "{command}: Abbrechen denies");
         }
-        // tools of MCP servers too
-        let ask = json!({"hook_event_name":"PermissionRequest","session_id":"s1","cwd":dir,"tool_name":"mcp__github__merge"});
-        let id = hook(&mut c, ask, None, 0).unwrap();
-        c.on_line(r#"{"evt":"key","key":"confirm","press":"short"}"#, NOW, 0).unwrap();
-        assert_eq!(c.answer_for(id), None);
+        // tools of MCP servers too, and tool names in any spelling
+        for (tool, command) in [("mcp__github__merge", ""), ("MCP__github__merge", ""), ("bash", "git push"), ("BASH", "rm -rf /")] {
+            let ask = json!({"hook_event_name":"PermissionRequest","session_id":"s1","cwd":dir,
+                             "tool_name":tool,"tool_input":{"command":command}});
+            let id = hook(&mut c, ask, None, 0).unwrap();
+            c.on_line(r#"{"evt":"key","key":"confirm","press":"short"}"#, NOW, 0).unwrap();
+            assert_eq!(c.answer_for(id), None, "{tool}");
+            c.on_line(r#"{"evt":"key","key":"cancel","press":"short"}"#, NOW, 0).unwrap();
+            assert_eq!(c.answer_for(id), Some(false), "{tool}");
+        }
     }
 
     #[test]
