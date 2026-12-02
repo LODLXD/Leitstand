@@ -18,7 +18,7 @@ export type Overview = {
   /** What Claude Code does in A1..A4, from its hooks */
   states: (AgentState | null)[];
   colors: Colors;
-  /** Permission requests wait for Bestätigen and Abbrechen */
+  /** Permission requests show on the device, Abbrechen denies them */
   approvals: boolean;
 };
 

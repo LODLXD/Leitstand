@@ -11,7 +11,6 @@ use serde_json::json;
 use crate::assist::{
     ASK_WAIT_MS, AgentState, Ask, AssistAction, Assistant, HookInput, REVIEW_TAB, agent_label, ascii, ask_text, folder_name, tab_label,
 };
-use crate::approval::is_critical;
 use crate::colors::Colors;
 use crate::engine::{Effect, Engine, REVIEWER, Snapshot, Totals};
 use crate::project_manager::Listed;
@@ -342,9 +341,10 @@ impl Controller {
                     },
                     None => self.notify("Erst ein Projekt waehlen", now_ms),
                 },
-                // Critical requests stay open: only the Mac may approve them
-                Effect::Answer(true) if self.asks.first().is_some_and(|a| a.critical) => {
-                    self.notify("Kritisch: nur am Mac freigeben", now_ms);
+                // Key presses can be spoofed over USB (docs/SECURITY.md): until
+                // the device signs them, approving stays at the Mac
+                Effect::Answer(true) if !self.asks.is_empty() => {
+                    self.notify("Freigeben nur am Mac", now_ms);
                     self.device_lines.push(json!({"cmd": "beep", "pattern": "double"}).to_string());
                 }
                 Effect::Answer(allow) => {
@@ -507,8 +507,7 @@ impl Controller {
         }
         let id = self.next_ask;
         self.next_ask += 1;
-        let critical = is_critical(h);
-        self.asks.push(Ask { id, session: h.session_id.clone(), agent, text: ask_text(h), since_ms: now_ms, critical });
+        self.asks.push(Ask { id, session: h.session_id.clone(), agent, text: ask_text(h), since_ms: now_ms });
         self.device_lines.push(json!({"cmd": "beep", "pattern": "double"}).to_string());
         Ok(Some(id))
     }
@@ -611,8 +610,7 @@ impl Controller {
             && notice.is_none()
         {
             let who = ask.agent.filter(|(p, _)| Some(*p) == self.active).map(|(_, n)| format!("A{n} ")).unwrap_or_default();
-            let keys = if ask.critical { "! Mac / X" } else { "OK? / X" };
-            st["footer"] = json!(format!("{who}{}  {keys}", ask.text));
+            st["footer"] = json!(format!("{who}{}  ! Mac / X", ask.text));
         }
         Ok(st.to_string())
     }
@@ -1196,7 +1194,7 @@ mod tests {
     }
 
     #[test]
-    fn permission_requests_wait_for_the_device_keys() {
+    fn the_device_shows_and_denies_permission_requests_but_never_approves() {
         let mut c = controller();
         let dir = "/Users/x/Developer/leitstand";
         c.assign_agent(1, Some(&vscode("Fix LEDs \u{2014} leitstand")), NOW, 0).unwrap();
@@ -1208,10 +1206,15 @@ mod tests {
         let id = hook(&mut c, ask.clone(), None, 0).expect("waits");
         assert_eq!(c.take_device_lines(), [r#"{"cmd":"beep","pattern":"double"}"#]);
         let st = state(&c, NOW, NOTICE_MS);
-        assert_eq!(st["footer"], "A1 Bash: git status  OK? / X");
+        assert_eq!(st["footer"], "A1 Bash: git status  ! Mac / X");
         assert_eq!(st["agents"][0]["mode"], "pulse");
+        // Key presses can be spoofed over USB: Bestaetigen approves nothing
         c.on_line(r#"{"evt":"key","key":"confirm","press":"short"}"#, NOW, 0).unwrap();
-        assert_eq!(c.answer_for(id), Some(true));
+        assert_eq!(c.answer_for(id), None, "Bestaetigen does nothing");
+        assert!(c.is_asking(id), "still open for the Mac");
+        assert_eq!(state(&c, NOW, 100)["footer"], "Freigeben nur am Mac");
+        c.on_line(r#"{"evt":"key","key":"cancel","press":"short"}"#, NOW, 0).unwrap();
+        assert_eq!(c.answer_for(id), Some(false), "Abbrechen denies");
         assert_eq!(c.answer_for(id), None, "taken once");
         assert!(c.take_mac_requests().is_empty(), "the key answered, nothing in VS Code");
         // Answered in VS Code instead: the next event of the session clears it
@@ -1224,34 +1227,6 @@ mod tests {
         c.set_approvals(false).unwrap();
         assert_eq!(hook(&mut c, ask, None, 0), None);
         assert!(!c.overview(NOW).unwrap().approvals);
-    }
-
-    #[test]
-    fn critical_requests_can_only_be_denied_on_the_device() {
-        let mut c = controller();
-        let dir = "/Users/x/Developer/leitstand";
-        c.on_line(r#"{"evt":"hello","fw":"0.7.0","proto":1}"#, NOW, 0).unwrap();
-        for command in ["git push origin main", "rm -rf build", "sudo  launchctl", "ssh pi", "GIT  PUSH -f"] {
-            let ask = json!({"hook_event_name":"PermissionRequest","session_id":"s1","cwd":dir,
-                             "tool_name":"Bash","tool_input":{"command":command}});
-            let id = hook(&mut c, ask, None, 0).expect("waits");
-            assert!(state(&c, NOW, NOTICE_MS)["footer"].as_str().unwrap().ends_with("! Mac / X"), "{command}");
-            c.on_line(r#"{"evt":"key","key":"confirm","press":"short"}"#, NOW, 0).unwrap();
-            assert_eq!(c.answer_for(id), None, "{command}: Bestaetigen does nothing");
-            assert!(c.is_asking(id), "{command}: still open for the Mac");
-            c.on_line(r#"{"evt":"key","key":"cancel","press":"short"}"#, NOW, 0).unwrap();
-            assert_eq!(c.answer_for(id), Some(false), "{command}: Abbrechen denies");
-        }
-        // tools of MCP servers too, and tool names in any spelling
-        for (tool, command) in [("mcp__github__merge", ""), ("MCP__github__merge", ""), ("bash", "git push"), ("BASH", "rm -rf /")] {
-            let ask = json!({"hook_event_name":"PermissionRequest","session_id":"s1","cwd":dir,
-                             "tool_name":tool,"tool_input":{"command":command}});
-            let id = hook(&mut c, ask, None, 0).unwrap();
-            c.on_line(r#"{"evt":"key","key":"confirm","press":"short"}"#, NOW, 0).unwrap();
-            assert_eq!(c.answer_for(id), None, "{tool}");
-            c.on_line(r#"{"evt":"key","key":"cancel","press":"short"}"#, NOW, 0).unwrap();
-            assert_eq!(c.answer_for(id), Some(false), "{tool}");
-        }
     }
 
     #[test]

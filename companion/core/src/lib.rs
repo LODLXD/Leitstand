@@ -2,7 +2,6 @@
 //! touching the device, the window or the clock. The app feeds it events and
 //! the current time and carries out what it returns (docs/COMPANION.md).
 
-pub mod approval;
 pub mod assist;
 pub mod claude_hooks;
 pub mod colors;
