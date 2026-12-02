@@ -3,6 +3,7 @@
 //! the current time and carries out what it returns (docs/COMPANION.md).
 
 pub mod assist;
+pub mod claude_hooks;
 pub mod colors;
 pub mod controller;
 pub mod engine;

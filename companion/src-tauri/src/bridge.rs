@@ -42,7 +42,7 @@ struct Inner {
     windows: Vec<Window>,
     next: u64,
     replies: HashMap<u64, Sender<bool>>,
-    /// (workspace, action, until): run when that window connects
+    /// (folder, action, until): run when a window on that folder connects
     queued: Vec<(String, String, Instant)>,
 }
 
@@ -131,12 +131,12 @@ impl Bridge {
             }
         }
         // A chat the model key asked for before this window was open
-        let workspace = w.workspace.clone();
+        let folders = w.folders.clone();
         let now = Instant::now();
         inner.queued.retain(|(_, _, until)| *until > now);
         let due: Vec<String> =
-            inner.queued.iter().filter(|(ws, _, _)| *ws == workspace).map(|(_, a, _)| a.clone()).collect();
-        inner.queued.retain(|(ws, _, _)| *ws != workspace);
+            inner.queued.iter().filter(|(f, _, _)| shows_folder(&folders, f)).map(|(_, a, _)| a.clone()).collect();
+        inner.queued.retain(|(f, _, _)| !shows_folder(&folders, f));
         drop(inner);
         for action in due {
             let bridge = self.clone();
@@ -152,14 +152,15 @@ impl Bridge {
     /// window, else whether one said ok.
     fn ask(&self, pick: impl Fn(&Window) -> bool, mut msg: Value) -> Option<bool> {
         let (tx, rx) = mpsc::channel();
-        let mut sent = 0;
+        // Request ids sent, to take back the ones nobody answered
+        let mut sent = Vec::new();
         {
             let mut inner = self.lock();
-            let mut ids = Vec::new();
+            let mut outs = Vec::new();
             for w in inner.windows.iter_mut().filter(|w| pick(w)) {
-                ids.push((w.conn, w.out.try_clone()));
+                outs.push(w.out.try_clone());
             }
-            for (_, out) in ids {
+            for out in outs {
                 inner.next += 1;
                 let id = inner.next;
                 msg["id"] = json!(id);
@@ -167,21 +168,26 @@ impl Bridge {
                     && writeln!(out, "{msg}").is_ok()
                 {
                     inner.replies.insert(id, tx.clone());
-                    sent += 1;
+                    sent.push(id);
                 }
             }
         }
-        if sent == 0 {
+        if sent.is_empty() {
             return None;
         }
         let deadline = Instant::now() + REPLY_WAIT;
         let mut ok = false;
-        for _ in 0..sent {
+        for _ in 0..sent.len() {
             match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
                 Ok(true) => ok = true,
                 Ok(false) => {}
                 Err(_) => break,
             }
+        }
+        // A window that timed out or closed never answers: forget its id
+        let mut inner = self.lock();
+        for id in sent {
+            inner.replies.remove(&id);
         }
         Some(ok)
     }
@@ -190,10 +196,10 @@ impl Bridge {
         self.lock().windows.len()
     }
 
-    /// The open window of a project folder, by its name in VS Code.
+    /// The open window of a project folder, by its name in VS Code. A window
+    /// on a subfolder or on a workspace file with roots inside it counts.
     pub fn workspace_of_folder(&self, folder: &str) -> Option<String> {
-        let folder = folder.trim_end_matches('/');
-        self.lock().windows.iter().find(|w| w.folders.iter().any(|f| f.trim_end_matches('/') == folder)).map(|w| w.workspace.clone())
+        self.lock().windows.iter().find(|w| shows_folder(&w.folders, folder)).map(|w| w.workspace.clone())
     }
 
     /// The folders of the open window whose workspace name is one part of
@@ -227,8 +233,16 @@ impl Bridge {
     }
 
     pub fn queue(&self, folder: &str, action: &str) {
-        self.lock().queued.push((folder_name(folder).to_string(), action.to_string(), Instant::now() + QUEUE_FOR));
+        self.lock().queued.push((folder.trim_end_matches('/').to_string(), action.to_string(), Instant::now() + QUEUE_FOR));
     }
+}
+
+/// Whether a VS Code window with these `folders` has `folder` or a folder
+/// inside it open.
+fn shows_folder(folders: &[String], folder: &str) -> bool {
+    let folder = folder.trim_end_matches('/');
+    !folder.is_empty()
+        && folders.iter().map(|f| f.trim_end_matches('/')).any(|f| f == folder || f.starts_with(&format!("{folder}/")))
 }
 
 /// One hook event. A permission request stays connected until a device key

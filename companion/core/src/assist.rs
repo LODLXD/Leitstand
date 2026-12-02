@@ -81,12 +81,10 @@ pub struct Ask {
     pub since_ms: u64,
 }
 
-/// What the model key (Claude) or the reviewer key A4 starts.
+/// What the model key starts. A4 has its own request (`MacRequest::Review`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Assistant {
     Claude,
-    /// Gemini in Antigravity with the review request ready to paste (vscode/src/extension.ts)
-    Review,
 }
 
 /// What Bestätigen and Abbrechen do in VS Code when nothing is asked.
@@ -115,7 +113,6 @@ impl Assistant {
     pub fn new_chat(self) -> &'static str {
         match self {
             Self::Claude => "new_claude",
-            Self::Review => "review",
         }
     }
 }

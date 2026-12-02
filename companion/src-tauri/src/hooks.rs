@@ -5,12 +5,8 @@
 
 use std::path::PathBuf;
 
-use leitstand_core::assist::ASK_WAIT_MS;
-use serde_json::{Map, Value, json};
-
-/// Events the app listens to; PermissionRequest waits for the device keys.
-const EVENTS: [&str; 6] = ["UserPromptSubmit", "PostToolUse", "Stop", "PermissionRequest", "Notification", "SessionEnd"];
-const FLAG: &str = "--hook";
+use leitstand_core::claude_hooks::{self, FLAG};
+use serde_json::{Value, json};
 
 fn settings_path() -> Result<PathBuf, String> {
     let home = std::env::var_os("HOME").ok_or("HOME fehlt")?;
@@ -22,13 +18,6 @@ fn command() -> Result<String, String> {
     Ok(format!("\"{}\" {FLAG}", exe.display()))
 }
 
-/// A hook group the app wrote (any build of it, old paths included).
-fn is_ours(group: &Value) -> bool {
-    group["hooks"].as_array().is_some_and(|hooks| {
-        hooks.iter().any(|h| h["command"].as_str().is_some_and(|c| c.ends_with(FLAG) && c.to_lowercase().contains("leitstand")))
-    })
-}
-
 fn read() -> Result<Value, String> {
     match std::fs::read_to_string(settings_path()?) {
         Ok(text) => serde_json::from_str(&text).map_err(|e| format!("~/.claude/settings.json ist kein gültiges JSON: {e}")),
@@ -38,36 +27,15 @@ fn read() -> Result<Value, String> {
 }
 
 pub fn installed() -> bool {
-    read().is_ok_and(|v| {
-        v["hooks"].as_object().is_some_and(|h| h.values().flat_map(|g| g.as_array().into_iter().flatten()).any(is_ours))
-    })
+    read().is_ok_and(|v| claude_hooks::installed(&v))
 }
 
-/// Adds (`on`) or removes the app's hook entries.
+/// Adds (`on`) or removes the app's hook entries; the change itself is
+/// decided (and tested) in core.
 pub fn set(on: bool) -> Result<(), String> {
     let path = settings_path()?;
-    let mut settings = read()?;
-    let root = settings.as_object_mut().ok_or("~/.claude/settings.json ist kein JSON-Objekt")?;
-    let hooks = root.entry("hooks").or_insert_with(|| Value::Object(Map::new()));
-    let hooks = hooks.as_object_mut().ok_or("„hooks“ in ~/.claude/settings.json ist kein Objekt")?;
-    for groups in hooks.values_mut() {
-        if let Some(list) = groups.as_array_mut() {
-            list.retain(|g| !is_ours(g));
-        }
-    }
-    if on {
-        let cmd = command()?;
-        for event in EVENTS {
-            // Seconds; the permission hook waits for a key, the others not
-            let timeout = if event == "PermissionRequest" { ASK_WAIT_MS / 1000 + 15 } else { 5 };
-            let group = json!({"matcher": "", "hooks": [{"type": "command", "command": cmd, "timeout": timeout}]});
-            match hooks.entry(event).or_insert_with(|| json!([])).as_array_mut() {
-                Some(list) => list.push(group),
-                None => return Err(format!("„hooks.{event}“ in ~/.claude/settings.json ist keine Liste")),
-            }
-        }
-    }
-    hooks.retain(|_, groups| groups.as_array().is_none_or(|l| !l.is_empty()));
+    let cmd = if on { Some(command()?) } else { None };
+    let settings = claude_hooks::with_hooks(read()?, cmd.as_deref())?;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
