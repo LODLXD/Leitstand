@@ -6,12 +6,14 @@
 
 #include <Arduino.h>
 #include <FastLED.h>
+#include <Preferences.h>
 
 #include "config.h"
 #include "device.h"
 #include "dwin.h"
 #include "input.h"
 #include "line_reader.h"
+#include "pairing.h"
 #include "protocol.h"
 #include "ui.h"
 #include "version.h"
@@ -31,6 +33,11 @@ ui::Screen screen;
 Device device;
 LineReader<config::LINE_BUFFER> usbLines;
 CRGB pixels[config::LED_COUNT];
+// The pairing key lives in NVS, namespace "leitstand" (docs/SECURITY.md)
+Preferences settings;
+constexpr const char* kKeyName = "pairkey";
+// Events with counter and signature (pairing.h) are about 120 bytes
+constexpr size_t kEventBuffer = 192;
 
 bool displayReady = false;
 bool redrawPending = false;  // display (re)connected: draw everything once
@@ -45,8 +52,8 @@ input::Button knobButton;
 input::Encoder knob(config::ENC_STEPS_PER_DETENT);
 
 void sendHello() {
-  char line[96];
-  const size_t length = protocol::formatHello(line, sizeof(line), FW_VERSION, PROTO_VERSION);
+  char line[128];
+  const size_t length = protocol::formatHello(line, sizeof(line), FW_VERSION, PROTO_VERSION, device.paired());
   if (length > 0) Serial.write(reinterpret_cast<const uint8_t*>(line), length);
 }
 
@@ -108,26 +115,48 @@ void sendLine(const char* line, size_t length) {
   if (length > 0 && static_cast<bool>(Serial)) Serial.write(reinterpret_cast<const uint8_t*>(line), length);
 }
 
+// Events go out signed once paired; Device decides (0: do not send)
+void sendEvent(char* line, size_t length) {
+  if (length > 0) sendLine(line, device.signEvent(line, length, kEventBuffer));
+}
+
+bool keyDown(config::KeyGroup group) {
+  for (const config::KeyDef& key : config::KEYS) {
+    if (key.group == group) return digitalRead(key.pin) == LOW;
+  }
+  return false;
+}
+
+// Accepting a new key needs both keys held on the device itself, so nothing
+// on the USB line alone can pair.
+void servicePairing(uint32_t now) {
+  device.pairingKeys(keyDown(config::KeyGroup::Confirm) && keyDown(config::KeyGroup::Cancel), now);
+  uint8_t key[pairing::kKeySize];
+  if (device.takeNewKey(key)) settings.putBytes(kKeyName, key, sizeof(key));
+  char line[kEventBuffer];
+  sendLine(line, device.takeEvent(line, sizeof(line)));
+}
+
 // Reads all inputs on every loop pass. The loop never blocks, so polling is
 // fast enough for the encoder; events pass the critical filter in Device.
 void serviceInput(uint32_t now) {
-  char line[80];
+  char line[kEventBuffer];
   for (uint8_t i = 0; i < config::KEY_COUNT; ++i) {
     const config::KeyDef& key = config::KEYS[i];
     const input::Press press = keys[i].update(digitalRead(key.pin) == LOW, now);
     if (press == input::Press::None || !device.eventAllowed(protocol::Input::Key, key.group)) continue;
-    sendLine(line, protocol::formatKey(line, sizeof(line), key.group, key.n, press == input::Press::Long));
+    sendEvent(line, protocol::formatKey(line, sizeof(line), key.group, key.n, press == input::Press::Long));
   }
 
   const input::Press press = knobButton.update(digitalRead(config::PIN_ENC_BUTTON) == LOW, now);
   if (press != input::Press::None && device.eventAllowed(protocol::Input::KnobPress, config::KeyGroup::Slot)) {
-    sendLine(line, protocol::formatKnobPress(line, sizeof(line), press == input::Press::Long));
+    sendEvent(line, protocol::formatKnobPress(line, sizeof(line), press == input::Press::Long));
   }
 
   int8_t step = knob.update(digitalRead(config::PIN_ENC_A) == HIGH, digitalRead(config::PIN_ENC_B) == HIGH);
   if (config::ENC_REVERSE) step = static_cast<int8_t>(-step);
   if (step != 0 && device.eventAllowed(protocol::Input::Knob, config::KeyGroup::Slot)) {
-    sendLine(line, protocol::formatKnobTurn(line, sizeof(line), step));
+    sendEvent(line, protocol::formatKnobTurn(line, sizeof(line), step));
   }
 }
 
@@ -177,6 +206,11 @@ void setup() {
   FastLED.clear(true);
 
   device.begin(millis());
+  settings.begin("leitstand", false);
+  uint8_t key[pairing::kKeySize];
+  if (settings.getBytesLength(kKeyName) == sizeof(key) && settings.getBytes(kKeyName, key, sizeof(key)) == sizeof(key)) {
+    device.setStoredKey(key);
+  }
   sendHello();
 }
 
@@ -184,6 +218,7 @@ void loop() {
   const uint32_t now = millis();
   serviceUsb(now);
   serviceInput(now);
+  servicePairing(now);
   device.tick(now);
   serviceDisplayLink(now);
   serviceScreen();

@@ -50,11 +50,62 @@ export default function Settings({ data, run }: { data: Overview; run: Run }) {
         <p className="muted small">100 % entsprechen 70 % der vollen LED-Leistung. Leuchten viele LEDs hell, dimmt das Gerät alle gleichmäßig, damit USB reicht.</p>
       </section>
 
+      <Pairing data={data} run={run} />
+
       <section className="card">
         <h2>Daten</h2>
         <p className="muted small">Alles bleibt auf diesem Mac, ohne Konto und ohne Cloud. Ein Backup ist eine Kopie dieses Ordners:</p>
         <code className="path">{folder}</code>
       </section>
     </>
+  );
+}
+
+// Pairing (docs/SECURITY.md): only a paired device can approve Claude Code
+// requests, because its key presses are signed.
+function Pairing({ data, run }: { data: Overview; run: Run }) {
+  const { paired, device_paired, code } = data.pairing;
+  const connected = data.device !== null;
+  let status: string;
+  if (code) status = "Wartet auf das Gerät.";
+  else if (paired && device_paired) status = "Gekoppelt. Das Gerät signiert jeden Tastendruck.";
+  else if (paired && connected) status = "Dieser Mac ist gekoppelt, das Gerät nicht mehr. Bitte neu koppeln.";
+  else if (paired) status = "Gekoppelt.";
+  else status = "Nicht gekoppelt. Das Gerät kann Freigaben nur ablehnen.";
+
+  return (
+    <section className="card">
+      <h2>Kopplung</h2>
+      <p className="muted small">{status}</p>
+      {code ? (
+        <>
+          <p className="pair-code">{code}</p>
+          <p className="muted small">
+            Steht am Leitstand derselbe Code? Dann <strong>Bestätigen und Abbrechen 3 Sekunden gleichzeitig halten</strong>. Bei
+            einem anderen Code nichts drücken: Die Anfrage verfällt nach einer Minute.
+          </p>
+        </>
+      ) : (
+        <p>
+          <button className="ghost" disabled={!connected} onClick={() => run(() => api.startPairing())}>
+            {paired ? "Neu koppeln" : "Leitstand koppeln"}
+          </button>{" "}
+          {paired && (
+            <button
+              className="ghost"
+              onClick={() => {
+                if (confirm("Kopplung auf diesem Mac aufheben? Das Gerät gibt dann nichts mehr frei.")) run(() => api.unpair());
+              }}
+            >
+              Entkoppeln
+            </button>
+          )}
+        </p>
+      )}
+      <p className="muted small">
+        Gekoppelt gibt das Gerät Alltägliches im Projekt frei: Dateien lesen und ändern, Commits, Tests und Builds. Push, Merges,
+        sudo, ssh und Dateien außerhalb des Projekts bleiben am Mac. Der Schlüssel liegt im Schlüsselbund dieses Macs und im Gerät.
+      </p>
+    </section>
   );
 }

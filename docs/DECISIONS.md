@@ -2,6 +2,17 @@
 
 Kurz und datiert. Neue Einträge oben. Wer eine Entscheidung ändert, schreibt einen neuen Eintrag und verweist auf den alten.
 
+## 2026-12-02: Kopplung, signierte Tastendrücke, Freigaben am Gerät
+
+Mit Noah abgesprochen. Ersetzt „Die Firmware speichert keine Schlüssel und keine Geheimnisse“ (SECURITY.md, FIRMWARE.md).
+
+- **Warum:** Tastendrücke kommen unsigniert über USB, jedes Gerät an der Leitung könnte sich als Leitstand ausgeben. Jede Regel, welche Claude-Freigaben dafür „harmlos genug“ wären, hatte Lücken (Code in Tests und Commit-Hooks, Git-Einstellungen, symbolische Links). Darum gab das Gerät seit PR #24 gar nichts mehr frei.
+- **Kopplung:** Der Mac erzeugt einen Schlüssel, das Gerät übernimmt ihn nur nach 3 s Bestätigen + Abbrechen, beide zeigen denselben Code. Mac: Schlüsselbund. Gerät: NVS, bewusst noch nicht eFuse, weil die nur sechs Plätze hat und endgültig ist.
+- **Signiert wird jedes Event**, nicht nur Bestätigen: HMAC-SHA256 über eine Zufallszahl pro Verbindung und einen Zähler. Gekoppelt ignoriert der Mac alles Unsignierte, auch Drehrad und Projekttasten. Ein fremdes Gerät kann so keine Fenster wechseln oder Timer stoppen.
+- **Eigenes SHA-256/HMAC in der Firmware** statt mbedTLS: läuft in `env:native` mit, beide Seiten haben dieselben Testwerte.
+- **Freigaben gekoppelt:** Alltag im Projekt am Gerät (lesen, ändern, committen, testen, bauen), der Rest am Mac. Die schweren Aktionen kommen später mit YubiKey dazu.
+- Firmware 0.8.0, Protokoll 3, Mac-App 0.4.0.
+
 ## 2026-11-30: Projekttasten, Agents je Projekt, Fenster statt Aktionen
 
 Ersetzt „Belegbare Tasten sind immer projektbezogen“ und die Agent-Tasten aus COMPANION.md (Festgelegt am 25.11.2026).

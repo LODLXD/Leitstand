@@ -215,6 +215,7 @@ span.block { display: block; }
 .settings-grid { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 10px 16px; align-items: center; margin: 8px 0; }
 .range { display: flex; gap: 10px; align-items: center; }
 .range input { flex: 1; }
+.pair-code { font: 600 40px/1.2 ui-monospace, monospace; letter-spacing: 0.08em; margin: 8px 0; }
 .path { display: block; padding: 8px 10px; background: var(--hi); border-radius: 6px; overflow-wrap: anywhere; }
 
 /* --- statistics --- */

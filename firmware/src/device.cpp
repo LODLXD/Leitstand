@@ -1,6 +1,9 @@
 #include "device.h"
 
+#include <string.h>
+
 #include "config.h"
+#include "sha256.h"
 
 void Device::begin(uint32_t now) {
   resetState(state_);
@@ -12,6 +15,7 @@ void Device::begin(uint32_t now) {
 
 View Device::shownView() const {
   if (offline_) return View::Offline;
+  if (pairing_) return View::Pairing;
   if (!hasState_) return View::Boot;
   return state_.view;
 }
@@ -50,12 +54,29 @@ void Device::handleLine(const char* line, uint32_t now) {
     case protocol::CommandType::Sound:
       beeper_.setEnabled(command.soundOn);
       break;
+    case protocol::CommandType::Pair:
+      // Only shown here; nothing changes until both keys are held
+      if (crypto::fromHex(command.hex, pendingKey_, pairing::kKeySize)) {
+        pairing_ = true;
+        pairingSince_ = now;
+        holding_ = false;
+        screenDirty_ = true;
+        beeper_.play(beeper::Pattern::Double, now);
+      }
+      break;
+    case protocol::CommandType::Session:
+      signer_.startSession(command.hex);
+      break;
     default:
       break;  // ping and unknown commands only keep the connection alive
   }
 }
 
 void Device::tick(uint32_t now) {
+  if (pairing_ && now - pairingSince_ >= pairing::kRequestTimeoutMs) {
+    pairing_ = false;
+    screenDirty_ = true;
+  }
   if (!offline_ && now - lastCommand_ >= config::OFFLINE_TIMEOUT_MS) {
     offline_ = true;
     leds_.setOffline(true);
@@ -67,6 +88,12 @@ void Device::takeScreen(ui::Screen& out, const char* firmwareVersion) {
   switch (shownView()) {
     case View::Offline: ui::layoutOffline(out); break;
     case View::Boot: ui::layoutBoot(firmwareVersion, out); break;
+    case View::Pairing: {
+      char code[16];
+      pairing::formatCode(pairing::code(pendingKey_), code, sizeof(code));
+      ui::layoutPairing(code, out);
+      break;
+    }
     default: ui::layoutState(state_, out); break;
   }
   screenDirty_ = false;
@@ -77,4 +104,39 @@ bool Device::takeBacklight(uint8_t& level) {
   backlightPending_ = false;
   level = backlight_;
   return true;
+}
+
+void Device::pairingKeys(bool bothDown, uint32_t now) {
+  if (!pairing_ || !bothDown) {
+    holding_ = false;
+    return;
+  }
+  if (!holding_) {
+    holding_ = true;
+    holdSince_ = now;
+    return;
+  }
+  if (now - holdSince_ < pairing::kHoldMs) return;
+  signer_.setKey(pendingKey_);
+  memset(pendingKey_, 0, sizeof(pendingKey_));
+  pairing_ = false;
+  holding_ = false;
+  newKey_ = true;
+  pairedEvent_ = true;
+  screenDirty_ = true;
+  beeper_.play(beeper::Pattern::Long, now);
+}
+
+bool Device::takeNewKey(uint8_t out[pairing::kKeySize]) {
+  if (!newKey_) return false;
+  newKey_ = false;
+  memcpy(out, signer_.key(), pairing::kKeySize);
+  return true;
+}
+
+size_t Device::takeEvent(char* out, size_t size) {
+  if (!pairedEvent_) return 0;
+  pairedEvent_ = false;
+  const size_t length = protocol::formatPaired(out, size);
+  return length > 0 ? signer_.sign(out, length, size) : 0;
 }

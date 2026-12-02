@@ -7,7 +7,8 @@
 // are already converted to display ASCII and cut to fixed sizes, so the rest
 // of the firmware never handles UTF-8 or unbounded strings.
 
-enum class View : uint8_t { Boot, Offline, Main, Preview, Overview, Insights, Mode, Critical };
+// Boot, Offline and Pairing are the device's own; the Mac sends the others
+enum class View : uint8_t { Boot, Offline, Main, Preview, Overview, Insights, Mode, Critical, Pairing };
 enum class Style : uint8_t { Normal, Active, Alert, Muted };
 enum class RingMode : uint8_t { Off, Solid, Pulse, Flash };
 // How a key LED shows its colour. The Mac picks colour and mode; the device

@@ -6,6 +6,7 @@
 
 mod bridge;
 mod hooks;
+mod keychain;
 mod mac;
 
 use std::io::{ErrorKind, Read, Write};
@@ -230,6 +231,22 @@ fn set_approvals(state: State<Shared>, on: bool) -> Res<()> {
     state.lock().set_approvals(on).map_err(err)
 }
 
+/// Offers a new key to the device; returns the code to compare. The key
+/// goes to the keychain once the device confirmed it (serial loop).
+#[tauri::command]
+fn start_pairing(state: State<Shared>) -> Res<String> {
+    state.lock().start_pairing()
+}
+
+/// Forgets the key on this Mac: key presses count unsigned again, and the
+/// device approves nothing until the next pairing.
+#[tauri::command]
+fn unpair(state: State<Shared>) -> Res<()> {
+    keychain::delete()?;
+    state.lock().set_pair_key(None);
+    Ok(())
+}
+
 #[tauri::command]
 fn remove_window(state: State<Shared>, project: i64, app: String, title: String) -> Res<()> {
     state.lock().remove_window(project, &app, &title).map_err(err)
@@ -311,6 +328,7 @@ fn device_loop(shared: Shared, app: AppHandle) {
 
             let mut outgoing = Vec::new();
             let requests;
+            let new_key;
             {
                 let mut c = shared.lock();
                 while let Some(pos) = buffer.iter().position(|b| *b == b'\n') {
@@ -326,10 +344,22 @@ fn device_loop(shared: Shared, app: AppHandle) {
                 c.tick(shared.ms());
                 outgoing.extend(c.take_device_lines());
                 requests = c.take_mac_requests();
+                new_key = c.take_new_key();
                 if let Some(request) = c.take_window_request() {
                     show_window(&app);
                     // The window switches to the project or the new-project form
                     let _ = app.emit("navigate", request);
+                }
+            }
+            if let Some(key) = new_key {
+                match keychain::store(&key) {
+                    Ok(()) => log("paired with the device"),
+                    Err(e) => {
+                        log(&format!("pairing: {e}"));
+                        // Not kept: unpaired again rather than lost after a restart
+                        shared.lock().set_pair_key(None);
+                        shared.lock().notify("Koppeln: Schluesselbund ging nicht", shared.ms());
+                    }
                 }
             }
             // AppleScript takes a moment; never hold up the device loop for it
@@ -572,7 +602,8 @@ fn main() {
             std::fs::create_dir_all(&dir)?;
             let _ = LOG.set(dir.join("leitstand.log"));
             let store = Store::open(&dir.join("leitstand.sqlite")).map_err(|e| e.to_string())?;
-            let controller = Controller::new(store).map_err(|e| e.to_string())?;
+            let mut controller = Controller::new(store).map_err(|e| e.to_string())?;
+            controller.set_pair_key(keychain::load());
             let shared = Shared { controller: Arc::new(Mutex::new(controller)), started: Instant::now() };
             app.manage(shared.clone());
             if let Err(e) = bridge().start(shared.clone()) {
@@ -644,6 +675,8 @@ fn main() {
             assist_status,
             set_claude_hooks,
             set_approvals,
+            start_pairing,
+            unpair,
             remove_window,
             set_colors,
             calendar,

@@ -8,11 +8,13 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use crate::approval::is_critical;
 use crate::assist::{
     ASK_WAIT_MS, AgentState, Ask, AssistAction, Assistant, HookInput, REVIEW_TAB, agent_label, ascii, ask_text, folder_name, tab_label,
 };
 use crate::colors::Colors;
 use crate::engine::{Effect, Engine, REVIEWER, Snapshot, Totals};
+use crate::pairing::{self, NONCE_LEN, Verifier};
 use crate::project_manager::Listed;
 use crate::protocol::{Event, parse_event};
 use crate::store::{AGENTS, Agent, AppWindow, Entry, Error, Project, SLOTS, Store, VSCODE};
@@ -46,8 +48,20 @@ pub struct Overview {
     /// What Claude Code does in A1..A4 (from its hooks)
     pub states: [Option<AgentState>; AGENTS as usize],
     pub colors: Colors,
-    /// Permission requests wait for Bestätigen and Abbrechen
+    /// Permission requests show on the device
     pub approvals: bool,
+    pub pairing: Pairing,
+}
+
+/// Pairing with the device (docs/SECURITY.md).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Pairing {
+    /// This Mac has a key: it only takes signed key presses
+    pub paired: bool,
+    /// The connected device says it has a key
+    pub device_paired: bool,
+    /// The six digits while a pairing request waits on the device
+    pub code: Option<String>,
 }
 
 /// The Mac slept while a timer ran. The entry ended when it fell asleep.
@@ -208,6 +222,17 @@ pub struct Controller {
     answers: Vec<(u64, bool)>,
     /// Permission requests may wait for the device keys
     approvals: bool,
+    /// Pairing key (from the keychain); with it only signed events count
+    pair_key: Option<pairing::Key>,
+    /// Nonce of the current connection, sent to the device on hello
+    nonce: Option<[u8; NONCE_LEN]>,
+    /// Checks the events of this connection (paired only)
+    verifier: Option<Verifier>,
+    device_paired: bool,
+    /// Key offered to the device, waiting for both keys there
+    pending_pair: Option<pairing::Key>,
+    /// Accepted by the device, for the app to keep in the keychain
+    new_key: Option<pairing::Key>,
 }
 
 impl Controller {
@@ -247,6 +272,12 @@ impl Controller {
             next_ask: 1,
             answers: Vec::new(),
             approvals: store_flag(&store, KEY_APPROVALS)?.unwrap_or(true),
+            pair_key: None,
+            nonce: None,
+            verifier: None,
+            device_paired: false,
+            pending_pair: None,
+            new_key: None,
             store,
         })
     }
@@ -266,6 +297,9 @@ impl Controller {
 
     /// Handles one line from the device.
     pub fn on_line(&mut self, line: &str, now: i64, now_ms: u64) -> Result<(), Error> {
+        if !self.signed_line_ok(line, now_ms) {
+            return Ok(());
+        }
         let Some(event) = parse_event(line) else { return Ok(()) };
         if let Event::Hello { firmware, protocol } = &event {
             self.device = Some(format!("Firmware {firmware}, Protokoll {protocol}"));
@@ -341,9 +375,8 @@ impl Controller {
                     },
                     None => self.notify("Erst ein Projekt waehlen", now_ms),
                 },
-                // Key presses can be spoofed over USB (docs/SECURITY.md): until
-                // the device signs them, approving stays at the Mac
-                Effect::Answer(true) if !self.asks.is_empty() => {
+                // Unsigned or beyond the device's rules: only the Mac approves
+                Effect::Answer(true) if self.asks.first().is_some_and(|a| a.critical) => {
                     self.notify("Freigeben nur am Mac", now_ms);
                     self.device_lines.push(json!({"cmd": "beep", "pattern": "double"}).to_string());
                 }
@@ -507,7 +540,9 @@ impl Controller {
         }
         let id = self.next_ask;
         self.next_ask += 1;
-        self.asks.push(Ask { id, session: h.session_id.clone(), agent, text: ask_text(h), since_ms: now_ms });
+        // Only signed key presses of a paired device can approve anything
+        let critical = !self.signed() || is_critical(h);
+        self.asks.push(Ask { id, session: h.session_id.clone(), agent, text: ask_text(h), since_ms: now_ms, critical });
         self.device_lines.push(json!({"cmd": "beep", "pattern": "double"}).to_string());
         Ok(Some(id))
     }
@@ -610,7 +645,8 @@ impl Controller {
             && notice.is_none()
         {
             let who = ask.agent.filter(|(p, _)| Some(*p) == self.active).map(|(_, n)| format!("A{n} ")).unwrap_or_default();
-            st["footer"] = json!(format!("{who}{}  ! Mac / X", ask.text));
+            let keys = if ask.critical { "! Mac / X" } else { "OK? / X" };
+            st["footer"] = json!(format!("{who}{}  {keys}", ask.text));
         }
         Ok(st.to_string())
     }
@@ -748,6 +784,104 @@ impl Controller {
     pub fn device_lost(&mut self) {
         self.device = None;
         self.asks.clear();
+        self.nonce = None;
+        self.verifier = None;
+        self.device_paired = false;
+        self.pending_pair = None;
+    }
+
+    // --- pairing (pairing.rs, docs/SECURITY.md) ---
+
+    /// Signed events from a paired device, checked for this connection.
+    fn signed(&self) -> bool {
+        self.pair_key.is_some() && self.verifier.is_some() && self.device_paired
+    }
+
+    /// Whether `line` may be handled: hello starts a connection (and its
+    /// nonce), "paired" finishes pairing, and once this Mac has a key every
+    /// other event needs a valid signature.
+    fn signed_line_ok(&mut self, line: &str, now_ms: u64) -> bool {
+        let value: Option<serde_json::Value> = serde_json::from_str(line.trim()).ok();
+        let evt = value.as_ref().and_then(|v| v.get("evt")).and_then(|e| e.as_str()).unwrap_or("");
+        match evt {
+            "hello" => {
+                let mut nonce = [0u8; NONCE_LEN];
+                if getrandom::fill(&mut nonce).is_err() {
+                    // Without a nonce nothing can be checked: stay unsigned
+                    self.nonce = None;
+                    self.verifier = None;
+                    return true;
+                }
+                self.device_paired = value.as_ref().and_then(|v| v.get("paired")).and_then(|p| p.as_bool()) == Some(true);
+                self.nonce = Some(nonce);
+                self.verifier = self.pair_key.map(|k| Verifier::new(k, &nonce));
+                self.pending_pair = None;
+                self.device_lines.push(json!({"cmd": "session", "nonce": pairing::to_hex(&nonce)}).to_string());
+                if self.pair_key.is_some() && !self.device_paired {
+                    self.notify("Leitstand nicht gekoppelt: in der App koppeln", now_ms);
+                }
+                true
+            }
+            "paired" => {
+                if let (Some(key), Some(nonce)) = (self.pending_pair, self.nonce) {
+                    let mut verifier = Verifier::new(key, &nonce);
+                    if verifier.verify(line) {
+                        self.pair_key = Some(key);
+                        self.verifier = Some(verifier);
+                        self.device_paired = true;
+                        self.pending_pair = None;
+                        self.new_key = Some(key);
+                        self.ok_beep("Gekoppelt", now_ms);
+                    }
+                }
+                false
+            }
+            _ if self.pair_key.is_some() => {
+                let ok = self.verifier.as_mut().is_some_and(|v| v.verify(line));
+                if !ok && value.is_some() {
+                    self.notify("Ungueltige Taste ignoriert", now_ms);
+                }
+                ok
+            }
+            _ => true,
+        }
+    }
+
+    /// The key from the keychain at start, or `None` after unpairing.
+    pub fn set_pair_key(&mut self, key: Option<pairing::Key>) {
+        self.pair_key = key;
+        self.verifier = match (key, self.nonce) {
+            (Some(k), Some(n)) => Some(Verifier::new(k, &n)),
+            _ => None,
+        };
+        // Waiting requests were decided under the old rules
+        self.asks.iter_mut().for_each(|a| a.critical = true);
+    }
+
+    /// Offers a new key to the connected device. It only takes it once both
+    /// keys are held there; returns the code both sides show.
+    pub fn start_pairing(&mut self) -> Result<String, String> {
+        if self.device.is_none() || self.nonce.is_none() {
+            return Err("Leitstand ist nicht verbunden".into());
+        }
+        let mut key = [0u8; pairing::KEY_LEN];
+        getrandom::fill(&mut key).map_err(|e| e.to_string())?;
+        self.pending_pair = Some(key);
+        self.device_lines.push(json!({"cmd": "pair", "key": pairing::to_hex(&key)}).to_string());
+        Ok(pairing::code(&key))
+    }
+
+    /// A key the device just accepted, to keep in the keychain. Taken once.
+    pub fn take_new_key(&mut self) -> Option<pairing::Key> {
+        self.new_key.take()
+    }
+
+    fn pairing_status(&self) -> Pairing {
+        Pairing {
+            paired: self.pair_key.is_some(),
+            device_paired: self.device_paired,
+            code: self.pending_pair.as_ref().map(pairing::code),
+        }
     }
 
     fn queue_device_settings(&mut self) {
@@ -780,6 +914,7 @@ impl Controller {
             states: self.states_of_active(),
             colors: self.colors.clone(),
             approvals: self.approvals,
+            pairing: self.pairing_status(),
         })
     }
 
@@ -1016,10 +1151,9 @@ mod tests {
         c.take_device_lines();
         c.on_line(r#"{"evt":"hello","fw":"0.4.0","proto":2}"#, NOW, 0).unwrap();
         assert_eq!(c.overview(NOW).unwrap().device.as_deref(), Some("Firmware 0.4.0, Protokoll 2"));
-        assert_eq!(
-            c.take_device_lines(),
-            [r#"{"cmd":"brightness","display":40,"leds":50}"#, r#"{"cmd":"sound","on":false}"#]
-        );
+        let lines = c.take_device_lines();
+        assert!(lines[0].starts_with(r#"{"cmd":"session","nonce":""#), "a fresh nonce per connection");
+        assert_eq!(lines[1..], [r#"{"cmd":"brightness","display":40,"leds":50}"#, r#"{"cmd":"sound","on":false}"#]);
         c.on_line(r#"{"evt":"knob","press":"long"}"#, NOW, 0).unwrap();
         assert_eq!(c.take_window_request(), Some(WindowRequest::Main));
         assert_eq!(c.take_window_request(), None);
@@ -1227,6 +1361,103 @@ mod tests {
         c.set_approvals(false).unwrap();
         assert_eq!(hook(&mut c, ask, None, 0), None);
         assert!(!c.overview(NOW).unwrap().approvals);
+    }
+
+    /// What the device does (firmware/src/pairing.cpp): sign over nonce and
+    /// the line up to its counter.
+    fn signed(key: &pairing::Key, nonce: &str, body: &str, ctr: u64) -> String {
+        let signed = format!("{},\"ctr\":{ctr}", body.strip_suffix('}').unwrap());
+        let sig = pairing::hmac_sha256(key, &[nonce.as_bytes(), signed.as_bytes()]);
+        format!("{signed},\"sig\":\"{}\"}}", pairing::to_hex(&sig[..16]))
+    }
+
+    fn nonce_of(lines: &[String]) -> String {
+        let line = lines.iter().find(|l| l.contains(r#""cmd":"session""#)).expect("session line");
+        serde_json::from_str::<Value>(line).unwrap()["nonce"].as_str().unwrap().to_string()
+    }
+
+    #[test]
+    fn pairing_takes_a_key_only_the_device_confirms() {
+        let mut c = controller();
+        assert!(c.start_pairing().is_err(), "no device");
+        c.on_line(r#"{"evt":"hello","fw":"0.8.0","proto":3,"paired":false}"#, NOW, 0).unwrap();
+        let nonce = nonce_of(&c.take_device_lines());
+        let code = c.start_pairing().unwrap();
+        let lines = c.take_device_lines();
+        let key_hex = serde_json::from_str::<Value>(&lines[0]).unwrap()["key"].as_str().unwrap().to_string();
+        let key: pairing::Key = pairing::from_hex(&key_hex).unwrap();
+        assert_eq!(code, pairing::code(&key));
+        assert_eq!(c.overview(NOW).unwrap().pairing.code, Some(code));
+
+        // Not signed with the offered key: nothing changes
+        c.on_line(&signed(&[9; 32], &nonce, r#"{"evt":"paired"}"#, 1), NOW, 0).unwrap();
+        assert!(c.take_new_key().is_none());
+        // The device held both keys and confirms with the new key
+        c.on_line(&signed(&key, &nonce, r#"{"evt":"paired"}"#, 1), NOW, 0).unwrap();
+        assert_eq!(c.take_new_key(), Some(key), "for the keychain");
+        assert_eq!(c.take_new_key(), None);
+        let p = c.overview(NOW).unwrap().pairing;
+        assert!(p.paired && p.device_paired && p.code.is_none());
+
+        // From now on only signed presses count, each once
+        c.on_line(r#"{"evt":"key","key":"model","press":"long"}"#, NOW, 0).unwrap();
+        assert!(c.take_mac_requests().is_empty(), "unsigned: ignored");
+        assert_eq!(state(&c, NOW, 100)["footer"], "Ungueltige Taste ignoriert");
+        let press = signed(&key, &nonce, r#"{"evt":"key","key":"model","press":"long"}"#, 2);
+        c.on_line(&press, NOW, 0).unwrap();
+        assert_eq!(c.take_mac_requests(), [MacRequest::EmptyWindow]);
+        c.on_line(&press, NOW, 0).unwrap();
+        assert!(c.take_mac_requests().is_empty(), "played again: ignored");
+
+        // A new connection has a new nonce: old lines are worthless
+        c.device_lost();
+        c.on_line(&signed(&key, &nonce, r#"{"evt":"hello","fw":"0.8.0","proto":3,"paired":true}"#, 3), NOW, 0).unwrap();
+        let fresh = nonce_of(&c.take_device_lines());
+        assert_ne!(fresh, nonce);
+        c.on_line(&signed(&key, &nonce, r#"{"evt":"key","key":"model","press":"long"}"#, 4), NOW, 0).unwrap();
+        assert!(c.take_mac_requests().is_empty());
+        c.on_line(&signed(&key, &fresh, r#"{"evt":"key","key":"model","press":"long"}"#, 1), NOW, 0).unwrap();
+        assert_eq!(c.take_mac_requests(), [MacRequest::EmptyWindow]);
+    }
+
+    #[test]
+    fn a_paired_device_approves_everyday_work_but_not_the_heavy_things() {
+        let mut c = controller();
+        let key: pairing::Key = [7; 32];
+        c.set_pair_key(Some(key));
+        c.on_line(r#"{"evt":"hello","fw":"0.8.0","proto":3,"paired":true}"#, NOW, 0).unwrap();
+        let nonce = nonce_of(&c.take_device_lines());
+        let dir = "/Users/x/Developer/leitstand";
+        let ask = |command: &str| json!({"hook_event_name":"PermissionRequest","session_id":"s1","cwd":dir,
+                                         "tool_name":"Bash","tool_input":{"command":command}});
+        let confirm = |ctr| signed(&key, &nonce, r#"{"evt":"key","key":"confirm","press":"short"}"#, ctr);
+
+        let id = hook(&mut c, ask("npm test"), None, 0).unwrap();
+        assert!(state(&c, NOW, NOTICE_MS)["footer"].as_str().unwrap().ends_with("OK? / X"));
+        c.on_line(&confirm(1), NOW, 0).unwrap();
+        assert_eq!(c.answer_for(id), Some(true));
+
+        let id = hook(&mut c, ask("git push origin main"), None, 0).unwrap();
+        assert!(state(&c, NOW, NOTICE_MS)["footer"].as_str().unwrap().ends_with("! Mac / X"));
+        c.on_line(&confirm(2), NOW, 0).unwrap();
+        assert_eq!(c.answer_for(id), None, "push: only at the Mac");
+        c.on_line(&signed(&key, &nonce, r#"{"evt":"key","key":"cancel","press":"short"}"#, 3), NOW, 0).unwrap();
+        assert_eq!(c.answer_for(id), Some(false));
+
+        // The Mac has a key, the device lost its own: nothing is signed
+        c.device_lost();
+        c.on_line(r#"{"evt":"hello","fw":"0.8.0","proto":3,"paired":false}"#, NOW, 0).unwrap();
+        assert_eq!(state(&c, NOW, 100)["footer"], "Leitstand nicht gekoppelt: in der App koppeln");
+        let id = hook(&mut c, ask("npm test"), None, 0).unwrap();
+        c.on_line(r#"{"evt":"key","key":"confirm","press":"short"}"#, NOW, 0).unwrap();
+        assert_eq!(c.answer_for(id), None);
+        assert!(c.is_asking(id));
+
+        // Unpaired on the Mac: unsigned keys work again, approving does not
+        c.set_pair_key(None);
+        c.on_line(r#"{"evt":"key","key":"confirm","press":"short"}"#, NOW, 0).unwrap();
+        assert_eq!(c.answer_for(id), None);
+        assert_eq!(state(&c, NOW, 100)["footer"], "Freigeben nur am Mac");
     }
 
     #[test]
