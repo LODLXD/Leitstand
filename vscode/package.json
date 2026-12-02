@@ -1,0 +1,33 @@
+{
+  "name": "leitstand-vscode",
+  "displayName": "Leitstand",
+  "description": "Verbindet VS Code mit dem Leitstand: Agent-Tasten holen Claude- und Gemini-Tabs nach vorn, Bestätigen und Abbrechen wirken im Fenster.",
+  "version": "0.1.0",
+  "publisher": "lodlxd",
+  "license": "MIT",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/LODLXD/Leitstand"
+  },
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./out/extension.js",
+  "scripts": {
+    "build": "tsc -p .",
+    "package": "npm run build && vsce package --no-dependencies --out leitstand-vscode.vsix"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "@types/vscode": "1.100.0",
+    "@vscode/vsce": "4.1.1",
+    "typescript": "7.0.2"
+  }
+}

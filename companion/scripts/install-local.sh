@@ -25,3 +25,9 @@ rm -rf /Applications/Leitstand.app
 cp -R target/release/bundle/macos/Leitstand.app /Applications/
 open -a Leitstand
 echo "Installed /Applications/Leitstand.app"
+
+# The VS Code extension that lets the keys pick tabs (vscode/README.md)
+if command -v code >/dev/null; then
+  (cd ../vscode && npm ci --no-fund --no-audit && npm run package && code --install-extension leitstand-vscode.vsix --force)
+  echo "Installed the Leitstand extension; reload open VS Code windows once"
+fi

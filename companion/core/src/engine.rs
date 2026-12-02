@@ -6,12 +6,15 @@ use std::collections::HashMap;
 
 use serde_json::{Value, json};
 
+use crate::assist::{AgentState, AssistAction};
 use crate::colors::Colors;
 use crate::protocol::{Event, Key, Press};
 use crate::store::{AGENTS, Agent, Project, SLOTS};
 use crate::time::{clock, hours};
 
-pub const MODELS: [&str; 4] = ["Haiku 5.5", "Sonnet 5.5", "Opus 5.5", "Fable 5.2"];
+/// The last one starts Gemini (Google Antigravity) instead of Claude Code.
+pub const MODELS: [&str; 5] = ["Haiku 5.5", "Sonnet 5.5", "Opus 5.5", "Fable 5.2", "Gemini"];
+pub const GEMINI: usize = MODELS.len() - 1;
 /// Back from the project list when the knob rests this long.
 pub const PREVIEW_TIMEOUT_MS: u64 = 3000;
 
@@ -59,6 +62,11 @@ pub enum Effect {
     AssignAgent(u8),
     /// Bring all agent windows of this project to the front.
     FocusProject(i64),
+    /// Bestätigen or Abbrechen while Claude Code asks for permission.
+    Answer(bool),
+    /// Bestätigen, Abbrechen (short and long) with nothing asked: in the
+    /// VS Code window in front.
+    Assist(AssistAction),
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -84,6 +92,10 @@ pub struct Snapshot<'a> {
     pub colors: &'a Colors,
     /// Short feedback for the footer, e.g. after assigning an agent
     pub notice: Option<&'a str>,
+    /// What Claude Code does in the sessions of A1..A4
+    pub states: [Option<AgentState>; AGENTS as usize],
+    /// A permission request waits for Bestätigen or Abbrechen
+    pub asking: bool,
 }
 
 impl Snapshot<'_> {
@@ -142,6 +154,11 @@ impl Engine {
                 }
             }
             (View::Main, Event::KnobPress(Press::Long)) => out.push(Effect::OpenWindow),
+            (View::Main, Event::Key(Key::Confirm, Press::Short)) if snap.asking => out.push(Effect::Answer(true)),
+            (View::Main, Event::Key(Key::Cancel, Press::Short)) if snap.asking => out.push(Effect::Answer(false)),
+            (View::Main, Event::Key(Key::Confirm, Press::Short)) => out.push(Effect::Assist(AssistAction::Accept)),
+            (View::Main, Event::Key(Key::Cancel, Press::Short)) => out.push(Effect::Assist(AssistAction::Reject)),
+            (View::Main, Event::Key(Key::Cancel, Press::Long)) => out.push(Effect::Assist(AssistAction::Interrupt)),
             (View::Main, Event::Key(Key::Model, Press::Short)) => {
                 out.push(Effect::NewWindow);
                 out.push(Effect::Beep("click"));
@@ -403,8 +420,9 @@ fn agent_leds(snap: &Snapshot) -> Value {
     snap.agents
         .iter()
         .zip(&snap.colors.agents)
-        .map(|(agent, color)| match agent {
-            Some(_) => json!({"color": color, "mode": "on"}),
+        .zip(&snap.states)
+        .map(|((agent, color), state)| match agent {
+            Some(_) => json!({"color": color, "mode": AgentState::led_mode(*state)}),
             None => json!({"color": "#000000", "mode": "off"}),
         })
         .collect()
@@ -450,6 +468,8 @@ mod tests {
         agents: [Option<Agent>; 4],
         colors: Colors,
         notice: Option<String>,
+        states: [Option<AgentState>; 4],
+        asking: bool,
     }
 
     impl Fixture {
@@ -471,6 +491,8 @@ mod tests {
                 }), None, None, None],
                 colors: Colors::default(),
                 notice: None,
+                states: [None; 4],
+                asking: false,
             }
         }
         fn snap(&self) -> Snapshot<'_> {
@@ -485,8 +507,39 @@ mod tests {
                 agents: &self.agents,
                 colors: &self.colors,
                 notice: self.notice.as_deref(),
+                states: self.states,
+                asking: self.asking,
             }
         }
+    }
+
+    #[test]
+    fn confirm_and_cancel_answer_claude_or_act_in_vs_code() {
+        let mut f = Fixture::new();
+        let mut e = Engine::new();
+        let key = |k| Event::Key(k, Press::Short);
+        assert_eq!(e.handle(&key(Key::Confirm), &f.snap(), 0), [Effect::Assist(AssistAction::Accept)]);
+        assert_eq!(e.handle(&key(Key::Cancel), &f.snap(), 0), [Effect::Assist(AssistAction::Reject)]);
+        assert_eq!(
+            e.handle(&Event::Key(Key::Cancel, Press::Long), &f.snap(), 0),
+            [Effect::Assist(AssistAction::Interrupt)]
+        );
+        f.asking = true;
+        assert_eq!(e.handle(&key(Key::Confirm), &f.snap(), 0), [Effect::Answer(true)]);
+        assert_eq!(e.handle(&key(Key::Cancel), &f.snap(), 0), [Effect::Answer(false)]);
+    }
+
+    #[test]
+    fn agent_leds_follow_claude_code() {
+        let mut f = Fixture::new();
+        let e = Engine::new();
+        assert_eq!(e.state(&f.snap())["agents"][0]["mode"], "on");
+        f.states[0] = Some(AgentState::NeedsMe);
+        assert_eq!(e.state(&f.snap())["agents"][0]["mode"], "pulse");
+        f.states[0] = Some(AgentState::Done);
+        assert_eq!(e.state(&f.snap())["agents"][0]["mode"], "dim");
+        f.states[1] = Some(AgentState::Working);
+        assert_eq!(e.state(&f.snap())["agents"][1]["mode"], "off", "no window, no light");
     }
 
     #[test]
@@ -685,6 +738,8 @@ mod tests {
             agents: Default::default(),
             colors: Colors::default(),
             notice: None,
+            states: [None; 4],
+            asking: false,
         };
         let mut e = Engine::new();
         assert!(e.handle(&Event::Knob(1), &f.snap(), 0).is_empty());

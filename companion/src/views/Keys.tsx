@@ -1,16 +1,18 @@
 import { useEffect, useState } from "react";
-import { api, LED_COLORS, type Colors, type Overview } from "../api";
+import { api, LED_COLORS, type AgentState, type AssistStatus, type Colors, type Overview } from "../api";
 import type { Run } from "../App";
 import { ColorPicker } from "./Projects";
 
 type Bottom = "confirm" | "pause" | "cancel" | "model";
 // Left to right as on the device (docs/FIRMWARE.md, section 3)
 const BOTTOM: { key: Bottom; label: string; short: string; long: string }[] = [
-  { key: "confirm", label: "Bestätigen", short: "noch frei, später Rückfragen von Claude bestätigen", long: "" },
+  { key: "confirm", label: "Bestätigen", short: "Claude-Freigabe erteilen, sonst Änderungen annehmen", long: "" },
   { key: "pause", label: "Pausieren", short: "Timer stoppen oder starten", long: "" },
-  { key: "cancel", label: "Abbrechen", short: "Projektliste oder Modellwahl verlassen", long: "" },
-  { key: "model", label: "Modell", short: "neues VS-Code-Fenster im Projektordner", long: "Modell wählen" },
+  { key: "cancel", label: "Abbrechen", short: "Freigabe ablehnen, sonst Änderungen verwerfen", long: "Gemini stoppen" },
+  { key: "model", label: "Modell", short: "neuer Chat im Projektfenster", long: "Modell wählen (auch Gemini)" },
 ];
+
+const STATE_TEXT: Record<AgentState, string> = { working: "arbeitet", done: "fertig", needs_me: "wartet auf dich" };
 
 /** The keys of the device as they sit on it: what each does, its colour. */
 export default function Keys({ data, run }: { data: Overview; run: Run }) {
@@ -21,6 +23,14 @@ export default function Keys({ data, run }: { data: Overview; run: Run }) {
     setColors(next);
     run(() => api.setColors(next));
   };
+  const [assist, setAssist] = useState<AssistStatus | null>(null);
+  const loadAssist = () => api.assistStatus().then(setAssist, () => setAssist(null));
+  useEffect(() => {
+    loadAssist();
+    // Windows connect and leave while the view is open
+    const t = setInterval(loadAssist, 3000);
+    return () => clearInterval(t);
+  }, []);
   const project = (id: number | null) => data.projects.find((p) => p.id === id) ?? null;
   const active = project(data.active);
 
@@ -33,6 +43,7 @@ export default function Keys({ data, run }: { data: Overview; run: Run }) {
           <span className={a ? "keycap-what" : "keycap-what muted"} title={a?.title}>
             {a ? a.workspace : "kein Fenster"}
           </span>
+          {a && data.states[n - 1] && <span className="badge">{STATE_TEXT[data.states[n - 1]!]}</span>}
         </div>
         <ColorPicker
           palette={LED_COLORS}
@@ -121,11 +132,44 @@ export default function Keys({ data, run }: { data: Overview; run: Run }) {
       </section>
 
       <section className="card">
+        <h2>VS Code, Claude und Gemini</h2>
+        <dl className="key-help">
+          <dt>Erweiterung</dt>
+          <dd>
+            {assist && assist.windows > 0
+              ? `Verbunden mit ${assist.windows} VS-Code-${assist.windows === 1 ? "Fenster" : "Fenstern"}.`
+              : "Kein VS-Code-Fenster verbunden."}{" "}
+            Mit der Leitstand-Erweiterung holen die Agent-Tasten den Tab direkt nach vorn, ohne Suche. Bestätigen und Abbrechen wirken im
+            vorderen Fenster.
+          </dd>
+          <dt>Claude Code</dt>
+          <dd>
+            {assist?.hooks ? "Verbunden: die Agent-Tasten zeigen, was Claude macht." : "Nicht verbunden."}{" "}
+            <button className="ghost" onClick={() => run(() => api.setClaudeHooks(!assist?.hooks).then(loadAssist))}>
+              {assist?.hooks ? "Trennen" : "Verbinden"}
+            </button>
+          </dd>
+          <dt>Freigaben</dt>
+          <dd>
+            <label>
+              <input
+                type="checkbox"
+                checked={data.approvals}
+                onChange={(e) => run(() => api.setApprovals(e.target.checked))}
+              />{" "}
+              Fragt Claude nach einer Erlaubnis, steht sie unten am Display: Bestätigen erlaubt, Abbrechen lehnt ab. Der Dialog in VS
+              Code bleibt trotzdem offen, du kannst auch dort klicken.
+            </label>
+          </dd>
+        </dl>
+      </section>
+
+      <section className="card">
         <h2>So funktionieren die Tasten</h2>
         <dl className="key-help">
           <dt>P1 bis P6</dt>
           <dd>
-            Kurz: zu diesem Projekt wechseln, sein Timer startet, seine Fenster und Agents kommen nach vorn. Beim aktiven Projekt: Timer
+            Kurz: zu diesem Projekt wechseln, sein Timer startet, seine Fenster kommen nach vorn (ohne Tabs umzuschalten). Beim aktiven Projekt: Timer
             stoppen oder starten. Lang auf einer freien Taste: das Fenster, das gerade vorne ist (jede App), wird ein neues Projekt. Lang
             auf einer belegten Taste: Auswahl am Display mit dem Rad: vorderes Fenster dazu, Projekt beenden, beenden und Programme
             schließen.
@@ -133,8 +177,9 @@ export default function Keys({ data, run }: { data: Overview; run: Run }) {
           <dt>A1 bis A4</dt>
           <dd>
             Lang auf einem freien Agent: das Fenster, das gerade vorne ist, gehört ab jetzt zu ihm, zum Beispiel das mit der
-            Claude-Sitzung. Lang auf einem belegten: entkoppeln. Kurz: sein Fenster nach vorn holen, auch von einem anderen Schreibtisch.
-            Jedes Projekt hat eigene Agents. Leuchtet nur mit Fenster.
+            Claude-Sitzung, ein Gemini-Terminal oder ein Tab. Lang auf einem belegten: entkoppeln. Kurz: sein Fenster und Tab nach vorn
+            holen, auch von einem anderen Schreibtisch. Jedes Projekt hat eigene Agents. Leuchtet nur mit Fenster: hell, solange Claude
+            arbeitet, gedimmt wenn fertig, pulsierend wenn Claude auf dich wartet.
           </dd>
           <dt>Drehrad</dt>
           <dd>Drehen: Projektliste. Drücken: Timer stoppen oder starten. Lang: dieses Fenster öffnen.</dd>

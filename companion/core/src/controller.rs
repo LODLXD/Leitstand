@@ -8,8 +8,9 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use crate::assist::{ASK_WAIT_MS, AgentState, Ask, AssistAction, Assistant, HookInput, ask_text, folder_name, tab_label};
 use crate::colors::Colors;
-use crate::engine::{Effect, Engine, MODELS, Snapshot, Totals};
+use crate::engine::{Effect, Engine, GEMINI, MODELS, Snapshot, Totals};
 use crate::protocol::{Event, parse_event};
 use crate::store::{AGENTS, Agent, AppWindow, Entry, Error, Project, SLOTS, Store, VSCODE};
 use crate::time::{day_start, week_start};
@@ -18,6 +19,7 @@ const KEY_ACTIVE: &str = "active_project";
 const KEY_MODEL: &str = "model";
 const KEY_DEVICE: &str = "device";
 const KEY_COLORS: &str = "colors";
+const KEY_APPROVALS: &str = "approvals";
 /// How long a short message stays in the device footer.
 pub const NOTICE_MS: u64 = 3000;
 
@@ -40,7 +42,11 @@ pub struct Overview {
     pub slots: [Option<i64>; SLOTS as usize],
     /// VS Code window per key A1..A4 of the active project
     pub agents: [Option<Agent>; AGENTS as usize],
+    /// What Claude Code does in A1..A4 (from its hooks)
+    pub states: [Option<AgentState>; AGENTS as usize],
     pub colors: Colors,
+    /// Permission requests wait for Bestätigen and Abbrechen
+    pub approvals: bool,
 }
 
 /// The Mac slept while a timer ran. The entry ended when it fell asleep.
@@ -122,8 +128,11 @@ impl From<&AppWindow> for WindowRef {
 /// that read the frontmost window report back through the controller.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MacRequest {
-    /// A new VS Code window, in this folder if the active project has one
-    NewWindow { folder: Option<String> },
+    /// A new chat of `assistant` in the project's VS Code window; a new
+    /// window (in this folder if the project has one) when none is open
+    NewWindow { folder: Option<String>, assistant: Assistant },
+    /// Bestätigen or Abbrechen in the VS Code window in front
+    Assist(AssistAction),
     /// Bring agent `n`'s window to the front
     Focus { n: u8, window: WindowRef },
     /// Bring several windows to the front, the first ends on top
@@ -168,6 +177,10 @@ pub fn workspace_from_title(title: &str) -> Option<String> {
         .map(str::to_string)
 }
 
+fn store_flag(store: &Store, key: &str) -> Result<Option<bool>, Error> {
+    Ok(store.setting(key)?.map(|v| v == "1"))
+}
+
 pub struct Controller {
     store: Store,
     engine: Engine,
@@ -181,6 +194,14 @@ pub struct Controller {
     device_lines: Vec<String>,
     slept: Option<SleepPause>,
     notice: Option<(String, u64)>,
+    /// Claude Code session id to agent key (project, n), learned from hooks
+    sessions: HashMap<String, (i64, u8)>,
+    states: HashMap<(i64, u8), AgentState>,
+    asks: Vec<Ask>,
+    next_ask: u64,
+    answers: Vec<(u64, bool)>,
+    /// Permission requests may wait for the device keys
+    approvals: bool,
 }
 
 impl Controller {
@@ -205,7 +226,6 @@ impl Controller {
             .filter(|c| c.validate().is_ok())
             .unwrap_or_default();
         Ok(Self {
-            store,
             engine: Engine::new(),
             active,
             model,
@@ -217,6 +237,13 @@ impl Controller {
             device_lines: Vec::new(),
             slept: None,
             notice: None,
+            sessions: HashMap::new(),
+            states: HashMap::new(),
+            asks: Vec::new(),
+            next_ask: 1,
+            answers: Vec::new(),
+            approvals: store_flag(&store, KEY_APPROVALS)?.unwrap_or(true),
+            store,
         })
     }
 
@@ -258,6 +285,8 @@ impl Controller {
                 agents: &agents,
                 colors: &self.colors,
                 notice: None,
+                states: self.states_of_active(),
+                asking: !self.asks.is_empty(),
             };
             self.engine.handle(&event, &snap, now_ms)
         };
@@ -300,8 +329,20 @@ impl Controller {
                         Some(id) => self.store.folders(id)?.into_iter().next(),
                         None => None,
                     };
-                    self.mac.push(MacRequest::NewWindow { folder });
+                    let assistant = if self.model == GEMINI { Assistant::Gemini } else { Assistant::Claude };
+                    self.mac.push(MacRequest::NewWindow { folder, assistant });
                 }
+                Effect::Answer(allow) => {
+                    if !self.asks.is_empty() {
+                        let ask = self.asks.remove(0);
+                        self.answers.push((ask.id, allow));
+                        if let Some(key) = ask.agent {
+                            self.states.insert(key, AgentState::Working);
+                        }
+                        self.ok_beep(if allow { "Freigegeben" } else { "Abgelehnt" }, now_ms);
+                    }
+                }
+                Effect::Assist(action) => self.mac.push(MacRequest::Assist(action)),
                 Effect::FocusAgent(n) => {
                     if let Some(a) = &agents[n as usize - 1] {
                         self.mac.push(MacRequest::Focus { n, window: a.into() });
@@ -339,6 +380,8 @@ impl Controller {
             self.store.stop_entry(now)?;
         }
         self.store.end_project(id)?;
+        self.states.retain(|(p, _), _| *p != id);
+        self.sessions.retain(|_, (p, _)| *p != id);
         if self.active == Some(id) {
             // Another project with a key takes over, its timer stays stopped
             if let Some(next) = self.store.slots()?.into_iter().flatten().next() {
@@ -364,6 +407,128 @@ impl Controller {
     /// it often.
     pub fn tick(&mut self, now_ms: u64) {
         self.engine.tick(now_ms);
+        // The hook has given up by now (a lost connection also drops it)
+        self.asks.retain(|a| now_ms.saturating_sub(a.since_ms) < ASK_WAIT_MS + 5000);
+    }
+
+    fn states_of_active(&self) -> [Option<AgentState>; AGENTS as usize] {
+        let mut out = [None; AGENTS as usize];
+        if let Some(p) = self.active {
+            for (i, slot) in out.iter_mut().enumerate() {
+                *slot = self.states.get(&(p, i as u8 + 1)).copied();
+            }
+        }
+        out
+    }
+
+    /// Forgets what hooks said about an agent key that changed.
+    fn forget_agent(&mut self, key: (i64, u8)) {
+        self.states.remove(&key);
+        self.sessions.retain(|_, k| *k != key);
+    }
+
+    /// The agent key a Claude Code session belongs to. Known after the first
+    /// prompt: then its tab is in front, so the window title tells which
+    /// agent it is. With one agent on the folder and no window to compare,
+    /// that one.
+    fn agent_for(&mut self, h: &HookInput, front: Option<&AppWindow>) -> Result<Option<(i64, u8)>, Error> {
+        if let Some(key) = self.sessions.get(&h.session_id) {
+            return Ok(Some(*key));
+        }
+        if h.session_id.is_empty() {
+            return Ok(None);
+        }
+        let folder = folder_name(&h.cwd);
+        // (key, title, same folder)
+        let mut all: Vec<((i64, u8), String, bool)> = Vec::new();
+        for p in self.store.projects()? {
+            for a in self.store.agents(p.id)?.into_iter().flatten() {
+                if a.app == VSCODE {
+                    let here = !folder.is_empty() && a.workspace == folder;
+                    all.push(((p.id, a.n), a.title, here));
+                }
+            }
+        }
+        // A window without a folder shows only the tab: compare whole titles too
+        let label = |t: &str| tab_label(t).unwrap_or_else(|| t.to_string());
+        let front = front.filter(|w| w.app == VSCODE);
+        let in_folder: Vec<_> = all.iter().filter(|(_, _, here)| *here).collect();
+        let pick = match (&h.session_title, front) {
+            (Some(title), _) if all.iter().any(|(_, t, _)| label(t) == *title) => {
+                all.iter().find(|(_, t, _)| label(t) == *title)
+            }
+            (_, Some(w)) => all.iter().find(|(_, t, _)| *t == w.title || label(t) == label(&w.title)),
+            (_, None) if in_folder.len() == 1 => in_folder.first().copied(),
+            _ => None,
+        }
+        .map(|(k, _, _)| *k);
+        if let Some(key) = pick {
+            self.sessions.insert(h.session_id.clone(), key);
+        }
+        Ok(pick)
+    }
+
+    /// One Claude Code hook event. `front` is the window in front when the
+    /// prompt was sent. Returns the id to wait for when the request should
+    /// wait for the device keys (`answer_for`).
+    pub fn on_hook(&mut self, h: &HookInput, front: Option<&AppWindow>, now_ms: u64) -> Result<Option<u64>, Error> {
+        if h.hook_event_name == "SessionEnd" {
+            if let Some(key) = self.sessions.remove(&h.session_id) {
+                self.states.remove(&key);
+            }
+            self.asks.retain(|a| a.session != h.session_id);
+            return Ok(None);
+        }
+        let agent = self.agent_for(h, front)?;
+        if let (Some(key), Some(state)) = (agent, AgentState::after(h)) {
+            self.states.insert(key, state);
+        }
+        // Answered in VS Code: the session went on without the device
+        if matches!(h.hook_event_name.as_str(), "PostToolUse" | "UserPromptSubmit" | "Stop") {
+            self.asks.retain(|a| a.session != h.session_id);
+        }
+        if h.hook_event_name != "PermissionRequest" || !self.approvals || self.device.is_none() {
+            return Ok(None);
+        }
+        let id = self.next_ask;
+        self.next_ask += 1;
+        self.asks.push(Ask { id, session: h.session_id.clone(), agent, text: ask_text(h), since_ms: now_ms });
+        self.device_lines.push(json!({"cmd": "beep", "pattern": "double"}).to_string());
+        Ok(Some(id))
+    }
+
+    /// The device answered request `id`: `Some(true)` allow, `Some(false)`
+    /// deny. Taken once.
+    pub fn answer_for(&mut self, id: u64) -> Option<bool> {
+        let i = self.answers.iter().position(|(a, _)| *a == id)?;
+        Some(self.answers.remove(i).1)
+    }
+
+    /// The hook gave up or its session went on.
+    pub fn drop_ask(&mut self, id: u64) {
+        self.asks.retain(|a| a.id != id);
+    }
+
+    pub fn is_asking(&self, id: u64) -> bool {
+        self.asks.iter().any(|a| a.id == id)
+    }
+
+    pub fn approvals(&self) -> bool {
+        self.approvals
+    }
+
+    pub fn set_approvals(&mut self, on: bool) -> Result<(), Error> {
+        self.store.set_setting(KEY_APPROVALS, if on { "1" } else { "0" })?;
+        self.approvals = on;
+        if !on {
+            self.asks.clear();
+        }
+        Ok(())
+    }
+
+    /// States of A1..A4 of the active project, for the window.
+    pub fn agent_states(&self) -> [Option<AgentState>; AGENTS as usize] {
+        self.states_of_active()
     }
 
     /// Moves the end of the running entry forward. Every few seconds is
@@ -419,10 +584,19 @@ impl Controller {
             agents: &agents,
             colors: &self.colors,
             notice,
+            states: self.states_of_active(),
+            asking: !self.asks.is_empty(),
         };
         let mut st = self.engine.state(&snap);
         if self.slept.is_some() && st["view"] == "main" {
             st["footer"] = json!("Ruhezustand: gestoppt - Druecken: weiter");
+        }
+        if let Some(ask) = self.asks.first()
+            && st["view"] == "main"
+            && notice.is_none()
+        {
+            let who = ask.agent.filter(|(p, _)| Some(*p) == self.active).map(|(_, n)| format!("A{n} ")).unwrap_or_default();
+            st["footer"] = json!(format!("{who}{}  OK? / X", ask.text));
         }
         Ok(st.to_string())
     }
@@ -470,6 +644,7 @@ impl Controller {
             return Ok(());
         }
         self.store.set_agent(project, n, &w.app, &w.title, &workspace, now)?;
+        self.forget_agent((project, n));
         self.ok_beep(&format!("A{n}: {workspace}"), now_ms);
         Ok(())
     }
@@ -547,7 +722,9 @@ impl Controller {
             slept: self.slept,
             slots: self.store.slots()?,
             agents: self.agents_of_active()?,
+            states: self.states_of_active(),
             colors: self.colors.clone(),
+            approvals: self.approvals,
         })
     }
 
@@ -639,7 +816,10 @@ impl Controller {
     /// Frees A`n` of the active project.
     pub fn clear_agent(&mut self, n: u8) -> Result<(), Error> {
         match self.active {
-            Some(id) => self.store.clear_agent(id, n),
+            Some(id) => {
+                self.forget_agent((id, n));
+                self.store.clear_agent(id, n)
+            }
             None => Ok(()),
         }
     }
@@ -857,10 +1037,83 @@ mod tests {
         let mut c = controller();
         let id = c.overview(NOW).unwrap().active.unwrap();
         c.on_line(r#"{"evt":"key","key":"model","press":"short"}"#, NOW, 0).unwrap();
-        assert_eq!(c.take_mac_requests(), [MacRequest::NewWindow { folder: None }]);
+        let claude = Assistant::Claude;
+        assert_eq!(c.take_mac_requests(), [MacRequest::NewWindow { folder: None, assistant: claude }]);
         c.add_folder(id, "/Users/x/Developer/kliqtape").unwrap();
         c.on_line(r#"{"evt":"key","key":"model","press":"short"}"#, NOW, 0).unwrap();
-        assert_eq!(c.take_mac_requests(), [MacRequest::NewWindow { folder: Some("/Users/x/Developer/kliqtape".into()) }]);
+        let folder = Some("/Users/x/Developer/kliqtape".to_string());
+        assert_eq!(c.take_mac_requests(), [MacRequest::NewWindow { folder: folder.clone(), assistant: claude }]);
+        // Gemini chosen on the device: the key starts Antigravity
+        c.on_line(r#"{"evt":"key","key":"model","press":"long"}"#, NOW, 0).unwrap();
+        c.on_line(r#"{"evt":"knob","delta":2}"#, NOW, 0).unwrap();
+        c.on_line(r#"{"evt":"knob","press":"short"}"#, NOW, 0).unwrap();
+        assert_eq!(c.overview(NOW).unwrap().model, "Gemini");
+        c.on_line(r#"{"evt":"key","key":"model","press":"short"}"#, NOW, 0).unwrap();
+        assert_eq!(c.take_mac_requests(), [MacRequest::NewWindow { folder, assistant: Assistant::Gemini }]);
+    }
+
+    fn hook(c: &mut Controller, v: Value, front: Option<&AppWindow>, ms: u64) -> Option<u64> {
+        c.on_hook(&serde_json::from_value(v).unwrap(), front, ms).unwrap()
+    }
+
+    fn vscode(title: &str) -> AppWindow {
+        AppWindow { app: VSCODE.into(), app_name: "Code".into(), title: title.into() }
+    }
+
+    #[test]
+    fn claude_sessions_light_their_agent() {
+        let mut c = controller();
+        let dir = "/Users/x/Developer/leitstand";
+        c.assign_agent(1, Some(&vscode("Fix LEDs \u{2014} leitstand")), NOW, 0).unwrap();
+        c.assign_agent(2, Some(&vscode("Docs \u{2014} leitstand")), NOW, 0).unwrap();
+        // Two agents on the folder: the tab in front at the prompt decides
+        hook(&mut c, json!({"hook_event_name":"UserPromptSubmit","session_id":"s2","cwd":dir}), Some(&vscode("Docs \u{2014} leitstand")), 0);
+        let st = state(&c, NOW, NOTICE_MS);
+        assert_eq!((st["agents"][0]["mode"].as_str(), st["agents"][1]["mode"].as_str()), (Some("on"), Some("on")));
+        hook(&mut c, json!({"hook_event_name":"Stop","session_id":"s2","cwd":dir}), None, 0);
+        assert_eq!(state(&c, NOW, NOTICE_MS)["agents"][1]["mode"], "dim");
+        assert_eq!(c.overview(NOW).unwrap().states[1], Some(AgentState::Done));
+        // Unknown session on a shared folder: no guess
+        hook(&mut c, json!({"hook_event_name":"Stop","session_id":"s9","cwd":dir}), None, 0);
+        assert_eq!(c.overview(NOW).unwrap().states[0], None);
+        // A window without a folder: the title is only the tab
+        c.assign_agent(3, Some(&vscode("Firmware-Repo Leitstand")), NOW, 0).unwrap();
+        hook(&mut c, json!({"hook_event_name":"UserPromptSubmit","session_id":"s3","cwd":"/Users/x"}), Some(&vscode("Firmware-Repo Leitstand")), 0);
+        assert_eq!(c.overview(NOW).unwrap().states[2], Some(AgentState::Working));
+        // Unlinking the agent forgets the session
+        c.clear_agent(2).unwrap();
+        assert_eq!(c.overview(NOW).unwrap().states[1], None);
+    }
+
+    #[test]
+    fn permission_requests_wait_for_the_device_keys() {
+        let mut c = controller();
+        let dir = "/Users/x/Developer/leitstand";
+        c.assign_agent(1, Some(&vscode("Fix LEDs \u{2014} leitstand")), NOW, 0).unwrap();
+        let ask = json!({"hook_event_name":"PermissionRequest","session_id":"s1","cwd":dir,
+                         "tool_name":"Bash","tool_input":{"command":"git push"}});
+        assert_eq!(hook(&mut c, ask.clone(), None, 0), None, "no device, no waiting");
+        c.on_line(r#"{"evt":"hello","fw":"0.7.0","proto":1}"#, NOW, 0).unwrap();
+        c.take_device_lines();
+        let id = hook(&mut c, ask.clone(), None, 0).expect("waits");
+        assert_eq!(c.take_device_lines(), [r#"{"cmd":"beep","pattern":"double"}"#]);
+        let st = state(&c, NOW, NOTICE_MS);
+        assert_eq!(st["footer"], "A1 Bash: git push  OK? / X");
+        assert_eq!(st["agents"][0]["mode"], "pulse");
+        c.on_line(r#"{"evt":"key","key":"confirm","press":"short"}"#, NOW, 0).unwrap();
+        assert_eq!(c.answer_for(id), Some(true));
+        assert_eq!(c.answer_for(id), None, "taken once");
+        assert!(c.take_mac_requests().is_empty(), "the key answered, nothing in VS Code");
+        // Answered in VS Code instead: the next event of the session clears it
+        let id = hook(&mut c, ask.clone(), None, 0).unwrap();
+        hook(&mut c, json!({"hook_event_name":"PostToolUse","session_id":"s1","cwd":dir}), None, 0);
+        assert!(!c.is_asking(id));
+        c.on_line(r#"{"evt":"key","key":"cancel","press":"short"}"#, NOW, 0).unwrap();
+        assert_eq!(c.take_mac_requests(), [MacRequest::Assist(AssistAction::Reject)]);
+        // Switched off in the app: Claude Code's own dialog only
+        c.set_approvals(false).unwrap();
+        assert_eq!(hook(&mut c, ask, None, 0), None);
+        assert!(!c.overview(NOW).unwrap().approvals);
     }
 
     #[test]
