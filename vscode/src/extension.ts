@@ -19,7 +19,20 @@ const ACTIONS: Record<string, string[]> = {
   interrupt: ["antigravity.dynamic.interruptAgent"],
   new_claude: ["claude-vscode.editor.open"],
   new_gemini: ["antigravity.panel.focus", "antigravity.startNewConversation"],
+  review: ["antigravity.panel.focus", "antigravity.startNewConversation"],
+  // A4 once it holds the review: back to Gemini's panel, not a tab
+  focus_gemini: ["antigravity.panel.focus"],
 };
+
+/** What the reviewer key (A4) asks of Gemini. Antigravity has no command
+ * that takes a prompt, so it goes to the clipboard and the user pastes it.
+ * German, because Aaron reads the answer. */
+const REVIEW_PROMPT = `Prüfe die Änderungen auf diesem Branch, bevor sie nach main gehen. Ändere selbst nichts.
+
+1. Lies \`git diff main...HEAD\` und \`git diff\` (noch nicht committet). Lies AGENTS.md bzw. CLAUDE.md für die Regeln des Repos.
+2. Melde nur echte Probleme: Fehler, Sicherheitslücken, fehlende oder falsche Tests, Verstöße gegen die Regeln des Repos. Keine Stilfragen.
+3. Pro Fund: Datei und Zeile, was falsch ist, warum, und ein Vorschlag.
+4. Erkläre zum Schluss in drei Sätzen, was die Änderung insgesamt macht, so dass ich sie verstehe.`;
 
 /** VS Code names its editor groups by position, up to eight. */
 const FOCUS_GROUP = ["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth"].map(
@@ -59,7 +72,7 @@ function stop(): void {
 function hello(): object {
   return {
     hello: "vscode",
-    version: "0.1.0",
+    version: "0.2.0",
     // The name VS Code puts in the window title, the app finds windows by it
     workspace: vscode.workspace.name ?? "",
     folders: (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath),
@@ -138,6 +151,10 @@ async function show(label: string): Promise<boolean> {
 async function run(action: string): Promise<boolean> {
   const wanted = ACTIONS[action];
   if (!wanted) return false;
+  if (action === "review") {
+    await vscode.env.clipboard.writeText(REVIEW_PROMPT);
+    void vscode.window.showInformationMessage("Leitstand: Prüfauftrag liegt in der Zwischenablage. Im Gemini-Chat Cmd+V und Enter.");
+  }
   const known = new Set(await vscode.commands.getCommands(true));
   let ran = false;
   for (const id of wanted.filter((c) => known.has(c))) {

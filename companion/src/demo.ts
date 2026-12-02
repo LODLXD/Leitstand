@@ -84,7 +84,6 @@ function overview() {
     active: 1,
     running: true,
     session: now() - runningStart,
-    model: "Opus 5.5",
     device: "Firmware 0.7.0, Protokoll 2",
     // ?slept shows the question after a sleep
     slept: new URLSearchParams(location.search).has("slept") ? { project_id: 1, from: at(0, 12, 35), to: at(0, 13, 5) } : null,
@@ -112,7 +111,6 @@ const handlers: Record<string, (a: Args) => unknown> = {
       .filter((e) => e.start < (a.to as number) && e.end > (a.from as number)),
   }),
   device_settings: () => ({ display: 60, leds: 80, sound: true }),
-  models: () => ["Haiku 5.5", "Sonnet 5.5", "Opus 5.5", "Fable 5.2", "Gemini"],
   assist_status: () => ({ windows: 2, hooks: true, approvals: true }),
   data_folder: () => "/Users/demo/Library/Application Support/io.github.lodlxd.leitstand",
 };

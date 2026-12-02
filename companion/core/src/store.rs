@@ -145,6 +145,8 @@ CREATE TABLE IF NOT EXISTS project_windows (
 
 /// Example projects for the first start, so the device shows something
 /// right away. They are ordinary projects and can be renamed or archived.
+const KEY_SEEDED: &str = "examples_seeded";
+
 pub const EXAMPLES: [(&str, &str); 4] = [
     ("Kliqtape Branding", "#22c55e"),
     ("Libsignal", "#06b6d4"),
@@ -196,9 +198,16 @@ impl Store {
     }
 
     /// Adds the example projects if there are no projects at all.
+    /// Only on the very first start: someone who deleted all projects wants
+    /// an empty list, not the examples back. Older databases already have
+    /// projects and get the mark on their next start.
     pub fn seed_examples_if_empty(&self) -> Result<bool, Error> {
+        let seeded = self.setting(KEY_SEEDED)?.is_some();
         let count: i64 = self.conn.query_row("SELECT COUNT(*) FROM projects", [], |r| r.get(0))?;
-        if count > 0 {
+        if !seeded {
+            self.set_setting(KEY_SEEDED, "1")?;
+        }
+        if seeded || count > 0 {
             return Ok(false);
         }
         for (name, color) in EXAMPLES {
@@ -271,6 +280,24 @@ impl Store {
 
     /// Back into the lists, at the end, with its entries and folders. Its old
     /// key may belong to another project by now, so it gets a free one.
+    /// Removes an archived project for good, with its times, folders,
+    /// windows and agents. Only archived ones: archiving first is the
+    /// safety step, and it already stopped a running timer.
+    pub fn delete_project(&self, id: i64) -> Result<(), Error> {
+        let archived: Option<bool> =
+            self.conn.query_row("SELECT archived FROM projects WHERE id = ?1", params![id], |r| r.get(0)).optional()?;
+        if archived != Some(true) {
+            return invalid("Nur archivierte Projekte lassen sich löschen.");
+        }
+        let tx = self.conn.unchecked_transaction()?;
+        for table in ["entries", "project_folders", "key_slots", "project_agents", "project_windows"] {
+            tx.execute(&format!("DELETE FROM {table} WHERE project_id = ?1"), params![id])?;
+        }
+        tx.execute("DELETE FROM projects WHERE id = ?1", params![id])?;
+        tx.commit()?;
+        Ok(())
+    }
+
     pub fn restore_project(&self, id: i64) -> Result<(), Error> {
         self.conn.execute(
             "UPDATE projects SET archived = 0,
@@ -651,6 +678,30 @@ mod tests {
         assert!(!s.seed_examples_if_empty().unwrap());
         let names: Vec<_> = s.projects().unwrap().into_iter().map(|p| p.name).collect();
         assert_eq!(names, ["Kliqtape Branding", "Libsignal", "SQL Datenbank", "Hetzner Server"]);
+    }
+
+    #[test]
+    fn deleting_takes_only_archived_projects_and_all_they_had() {
+        let s = store();
+        s.seed_examples_if_empty().unwrap();
+        let p = s.projects().unwrap()[0].id;
+        s.add_folder(p, "/Users/x/Developer/repo").unwrap();
+        s.start_entry(p, 100).unwrap();
+        s.stop_entry(200).unwrap();
+        assert!(s.delete_project(p).is_err(), "not archived yet");
+        s.archive_project(p).unwrap();
+        s.delete_project(p).unwrap();
+        assert!(s.all_projects().unwrap().iter().all(|x| x.id != p));
+        let left: i64 = s.conn.query_row("SELECT COUNT(*) FROM entries WHERE project_id = ?1", params![p], |r| r.get(0)).unwrap();
+        assert_eq!(left, 0);
+        assert_eq!(s.project_for_path("/Users/x/Developer/repo").unwrap(), None);
+        // all gone: the examples do not come back
+        for x in s.projects().unwrap() {
+            s.archive_project(x.id).unwrap();
+            s.delete_project(x.id).unwrap();
+        }
+        assert!(!s.seed_examples_if_empty().unwrap());
+        assert!(s.projects().unwrap().is_empty());
     }
 
     #[test]

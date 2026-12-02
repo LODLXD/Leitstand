@@ -46,6 +46,17 @@ pub fn new_window(folder: Option<&str>) -> Result<(), String> {
     if status.success() { Ok(()) } else { Err("VS Code ließ sich nicht öffnen. Ist es installiert?".into()) }
 }
 
+/// A new empty VS Code window in the default profile, for work outside the
+/// projects (their windows keep their own profiles). VS Code calls that
+/// profile "Default"; a name it does not know would make a new empty one.
+pub fn new_empty_window() -> Result<(), String> {
+    let status = Command::new("/usr/bin/open")
+        .args(["-n", "-b", VSCODE, "--args", "--new-window", "--profile", "Default"])
+        .status()
+        .map_err(|e| format!("open: {e}"))?;
+    if status.success() { Ok(()) } else { Err("VS Code ließ sich nicht öffnen. Ist es installiert?".into()) }
+}
+
 /// The frontmost window of any app: the key is pressed while the user looks
 /// at it. `None` without a window or when it is the Leitstand window.
 pub fn front_window() -> Result<Option<AppWindow>, String> {

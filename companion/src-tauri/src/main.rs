@@ -13,10 +13,13 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use leitstand_core::assist::tab_label;
+use leitstand_core::assist::{Assistant, REVIEW_TAB, folder_name, tab_label};
 use leitstand_core::colors::Colors;
-use leitstand_core::controller::{Calendar, Controller, DeviceSettings, MacRequest, Overview, ProjectDetail, WindowRef};
-use leitstand_core::store::{Project, Store, VSCODE};
+use leitstand_core::controller::{
+    Calendar, Controller, DeviceSettings, MacRequest, Overview, ProjectDetail, WindowRef,
+};
+use leitstand_core::project_manager::{self, Listed};
+use leitstand_core::store::{AppWindow, Project, Store, VSCODE};
 use leitstand_core::time::clock;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
@@ -106,6 +109,11 @@ fn archived_projects(state: State<Shared>) -> Res<Vec<Project>> {
 }
 
 #[tauri::command]
+fn delete_project(state: State<Shared>, id: i64) -> Res<()> {
+    state.lock().delete_project(id).map_err(err)
+}
+
+#[tauri::command]
 fn restore_project(state: State<Shared>, id: i64) -> Res<()> {
     state.lock().restore_project(id).map_err(err)
 }
@@ -174,6 +182,14 @@ fn show_agent(w: &WindowRef) -> Result<(), String> {
     // A window without a folder has only the tab in its title. Every
     // window is asked: the one with the tab selects it, the others say no.
     let label = tab_label(&w.title).unwrap_or_else(|| w.title.clone());
+    // The reviewer is not a tab but Antigravity's panel
+    if label == REVIEW_TAB {
+        mac::raise_window(w)?;
+        if b.run_in(&w.workspace, "focus_gemini") != Some(true) {
+            log(&format!("gemini panel not shown in {}", w.workspace));
+        }
+        return Ok(());
+    }
     if b.show(&label) != Some(true) {
         log(&format!("tab not found: {label}"));
     }
@@ -244,16 +260,6 @@ fn device_settings(state: State<Shared>) -> DeviceSettings {
 #[tauri::command]
 fn set_device_settings(state: State<Shared>, settings: DeviceSettings) -> Res<()> {
     state.lock().set_device_settings(settings).map_err(err)
-}
-
-#[tauri::command]
-fn models(state: State<Shared>) -> Vec<&'static str> {
-    state.lock().models()
-}
-
-#[tauri::command]
-fn set_model(state: State<Shared>, index: usize) -> Res<()> {
-    state.lock().set_model(index).map_err(err)
 }
 
 #[tauri::command]
@@ -388,6 +394,10 @@ fn run_mac_request(request: MacRequest, shared: &Shared) {
                 }
                 if bridge().run_in(&ws, assistant.new_chat()) != Some(true) {
                     shared.lock().notify("Neuer Chat ging nicht", shared.ms());
+                } else if assistant == Assistant::Review {
+                    // Lock released before `report`, which locks again on an error
+                    let r = shared.lock().review_started(&ws, now(), shared.ms());
+                    report("review", r);
                 }
                 return;
             }
@@ -396,6 +406,17 @@ fn run_mac_request(request: MacRequest, shared: &Shared) {
                 shared.lock().notify(&e, shared.ms());
             } else if let Some(f) = folder {
                 bridge().queue(&f, assistant.new_chat());
+                if assistant == Assistant::Review {
+                    // The new window will be named after its folder
+                    let r = shared.lock().review_started(folder_name(&f), now(), shared.ms());
+                    report("review", r);
+                }
+            }
+        }
+        MacRequest::EmptyWindow => {
+            if let Err(e) = mac::new_empty_window() {
+                log(&format!("empty window: {e}"));
+                shared.lock().notify(&e, shared.ms());
             }
         }
         MacRequest::Focus { n, window } => {
@@ -432,7 +453,9 @@ fn run_mac_request(request: MacRequest, shared: &Shared) {
         }
         MacRequest::NewProject { slot } => {
             if let Ok(w) = front() {
-                let r = shared.lock().project_from_window(slot, w.as_ref(), now(), shared.ms());
+                // Read outside the lock: the bridge and the file are slow
+                let listed = w.as_ref().and_then(listed_project);
+                let r = shared.lock().project_from_window(slot, w.as_ref(), listed.as_ref(), now(), shared.ms());
                 report("new project", r);
             }
         }
@@ -443,6 +466,21 @@ fn run_mac_request(request: MacRequest, shared: &Shared) {
             }
         }
     }
+}
+
+/// The Project Manager entry of a VS Code window, through the folders the
+/// extension reported for it. `None` for other apps, without the extension
+/// or when the list does not know the folder.
+fn listed_project(w: &AppWindow) -> Option<Listed> {
+    if w.app != VSCODE {
+        return None;
+    }
+    let (workspace, folders) = bridge().folders_in_title(&w.title)?;
+    let home = std::env::var("HOME").ok()?;
+    let json = std::fs::read_to_string(std::path::Path::new(&home).join(project_manager::PROJECTS_FILE)).ok()?;
+    let listed = project_manager::find(&json, &folders, &home);
+    log(&format!("project manager: {workspace} -> {:?}", listed.as_ref().map(|l| &l.name)));
+    listed
 }
 
 /// Heartbeat for the running entry and the menu bar title,
@@ -575,6 +613,7 @@ fn main() {
             archive_project,
             archived_projects,
             restore_project,
+            delete_project,
             resume_after_sleep,
             dismiss_sleep,
             project_detail,
@@ -594,8 +633,6 @@ fn main() {
             delete_entry,
             device_settings,
             set_device_settings,
-            models,
-            set_model,
             data_folder,
         ])
         .run(tauri::generate_context!())

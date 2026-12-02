@@ -8,7 +8,6 @@ export type Overview = {
   active: number | null;
   running: boolean;
   session: number;
-  model: string;
   device: string | null;
   /** The timer stopped because the Mac slept (from, to in unix seconds). */
   slept: { project_id: number; from: number; to: number } | null;
@@ -57,6 +56,7 @@ export const api = {
   archiveProject: (id: number) => call<void>("archive_project", { id }),
   archivedProjects: () => call<Project[]>("archived_projects"),
   restoreProject: (id: number) => call<void>("restore_project", { id }),
+  deleteProject: (id: number) => call<void>("delete_project", { id }),
   resumeAfterSleep: (keep: boolean) => call<void>("resume_after_sleep", { keep }),
   dismissSleep: () => call<void>("dismiss_sleep"),
   projectDetail: (id: number) => call<ProjectDetail>("project_detail", { id }),
@@ -77,8 +77,6 @@ export const api = {
   deleteEntry: (id: number) => call<void>("delete_entry", { id }),
   deviceSettings: () => call<DeviceSettings>("device_settings"),
   setDeviceSettings: (settings: DeviceSettings) => call<void>("set_device_settings", { settings }),
-  models: () => call<string[]>("models"),
-  setModel: (index: number) => call<void>("set_model", { index }),
   dataFolder: () => call<string>("data_folder"),
 };
 

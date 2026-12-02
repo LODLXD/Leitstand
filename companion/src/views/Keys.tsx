@@ -9,7 +9,7 @@ const BOTTOM: { key: Bottom; label: string; short: string; long: string }[] = [
   { key: "confirm", label: "Bestätigen", short: "Claude-Freigabe erteilen, sonst Änderungen annehmen", long: "" },
   { key: "pause", label: "Pausieren", short: "Timer stoppen oder starten", long: "" },
   { key: "cancel", label: "Abbrechen", short: "Freigabe ablehnen, sonst Änderungen verwerfen", long: "Gemini stoppen" },
-  { key: "model", label: "Modell", short: "neuer Chat im Projektfenster", long: "Modell wählen (auch Gemini)" },
+  { key: "model", label: "Modell", short: "neuer Claude-Chat im Projektfenster", long: "neues leeres VS-Code-Fenster (Default-Profil)" },
 ];
 
 const STATE_TEXT: Record<AgentState, string> = { working: "arbeitet", done: "fertig", needs_me: "wartet auf dich" };
@@ -34,6 +34,12 @@ export default function Keys({ data, run }: { data: Overview; run: Run }) {
   const project = (id: number | null) => data.projects.find((p) => p.id === id) ?? null;
   const active = project(data.active);
 
+  // Same as agent_label in core/src/assist.rs: the chat tab, else the folder
+  const agentLabel = (a: { title: string; workspace: string }) => {
+    const parts = a.title.split(" \u2014 ").map((p) => p.trim().replace(/^\u25cf\s*/, ""));
+    return parts.length > 1 && parts[0] ? parts[0] : a.workspace;
+  };
+
   const agent = (n: number) => {
     const a = data.agents[n - 1];
     return (
@@ -41,7 +47,7 @@ export default function Keys({ data, run }: { data: Overview; run: Run }) {
         <div className="keycap-head">
           <span className="keycap-name">A{n}</span>
           <span className={a ? "keycap-what" : "keycap-what muted"} title={a?.title}>
-            {a ? a.workspace : "kein Fenster"}
+            {a ? agentLabel(a) : "kein Fenster"}
           </span>
           {a && data.states[n - 1] && <span className="badge">{STATE_TEXT[data.states[n - 1]!]}</span>}
         </div>

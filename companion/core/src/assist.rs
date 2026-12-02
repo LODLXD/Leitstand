@@ -81,11 +81,12 @@ pub struct Ask {
     pub since_ms: u64,
 }
 
-/// Which assistant the model key starts.
+/// What the model key (Claude) or the reviewer key A4 starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Assistant {
     Claude,
-    Gemini,
+    /// Gemini in Antigravity with the review request ready to paste (vscode/src/extension.ts)
+    Review,
 }
 
 /// What Bestätigen and Abbrechen do in VS Code when nothing is asked.
@@ -114,7 +115,7 @@ impl Assistant {
     pub fn new_chat(self) -> &'static str {
         match self {
             Self::Claude => "new_claude",
-            Self::Gemini => "new_gemini",
+            Self::Review => "review",
         }
     }
 }
@@ -131,6 +132,18 @@ pub fn tab_label(title: &str) -> Option<String> {
     let first = parts.next()?;
     // A title of only the folder has no tab
     if parts.next().is_none() || first.is_empty() { None } else { Some(first.to_string()) }
+}
+
+/// The name A4 gets once its key started a review. It stands where a chat
+/// tab would, so the display shows it and focusing knows to open the Gemini
+/// panel instead of looking for a tab.
+pub const REVIEW_TAB: &str = "Gemini Review";
+
+/// What an agent is called: the name of its chat tab (Claude names the tab
+/// after the session), else the folder. The folder alone says little when
+/// several agents work in the same repo.
+pub fn agent_label(title: &str, workspace: &str) -> String {
+    tab_label(title).unwrap_or_else(|| workspace.to_string())
 }
 
 /// The display has no umlauts and no room: "Bash: git push origin" etc.
@@ -171,6 +184,8 @@ pub fn ascii(text: &str) -> String {
             'Ü' => out.push_str("Ue"),
             'ß' => out.push_str("ss"),
             '\u{2014}' | '\u{2013}' => out.push('-'),
+            // VS Code shortens long tab names with an ellipsis
+            '\u{2026}' => out.push_str(".."),
             c if c.is_ascii() && !c.is_ascii_control() => out.push(c),
             _ => out.push('?'),
         }
@@ -180,6 +195,15 @@ pub fn ascii(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn agents_are_named_after_their_chat_tab() {
+        let title = "Prüfung Login \u{2014} leitstand \u{2014} Visual Studio Code";
+        assert_eq!(super::agent_label(title, "leitstand"), "Prüfung Login");
+        assert_eq!(super::ascii(&super::agent_label(title, "leitstand")), "Pruefung Login");
+        // a window that shows only the folder
+        assert_eq!(super::agent_label("leitstand", "leitstand"), "leitstand");
+    }
+
     use super::*;
     use serde_json::json;
 

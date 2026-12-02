@@ -8,15 +8,18 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::assist::{ASK_WAIT_MS, AgentState, Ask, AssistAction, Assistant, HookInput, ask_text, folder_name, tab_label};
+use crate::assist::{
+    ASK_WAIT_MS, AgentState, Ask, AssistAction, Assistant, HookInput, REVIEW_TAB, agent_label, ascii, ask_text, folder_name,
+    tab_label,
+};
 use crate::colors::Colors;
-use crate::engine::{Effect, Engine, GEMINI, MODELS, Snapshot, Totals};
+use crate::engine::{Effect, Engine, REVIEWER, Snapshot, Totals};
+use crate::project_manager::Listed;
 use crate::protocol::{Event, parse_event};
 use crate::store::{AGENTS, Agent, AppWindow, Entry, Error, Project, SLOTS, Store, VSCODE};
 use crate::time::{day_start, week_start};
 
 const KEY_ACTIVE: &str = "active_project";
-const KEY_MODEL: &str = "model";
 const KEY_DEVICE: &str = "device";
 const KEY_COLORS: &str = "colors";
 const KEY_APPROVALS: &str = "approvals";
@@ -34,7 +37,6 @@ pub struct Overview {
     pub active: Option<i64>,
     pub running: bool,
     pub session: i64,
-    pub model: String,
     pub device: Option<String>,
     /// The timer stopped because the Mac slept; the window asks what to do.
     pub slept: Option<SleepPause>,
@@ -131,6 +133,8 @@ pub enum MacRequest {
     /// A new chat of `assistant` in the project's VS Code window; a new
     /// window (in this folder if the project has one) when none is open
     NewWindow { folder: Option<String>, assistant: Assistant },
+    /// A new empty VS Code window in the default profile
+    EmptyWindow,
     /// Bestätigen or Abbrechen in the VS Code window in front
     Assist(AssistAction),
     /// Bring agent `n`'s window to the front
@@ -185,7 +189,6 @@ pub struct Controller {
     store: Store,
     engine: Engine,
     active: Option<i64>,
-    model: usize,
     device: Option<String>,
     device_settings: DeviceSettings,
     colors: Colors,
@@ -217,7 +220,6 @@ impl Controller {
             .or(was_running)
             .filter(|id| projects.iter().any(|p| p.id == *id))
             .or_else(|| projects.first().map(|p| p.id));
-        let model = store.setting(KEY_MODEL)?.and_then(|v| v.parse().ok()).unwrap_or(2).min(MODELS.len() - 1);
         let device_settings =
             store.setting(KEY_DEVICE)?.and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default();
         let colors = store
@@ -228,7 +230,6 @@ impl Controller {
         Ok(Self {
             engine: Engine::new(),
             active,
-            model,
             device: None,
             device_settings,
             colors,
@@ -279,7 +280,6 @@ impl Controller {
                 active: self.active,
                 running_since,
                 totals: &totals,
-                model: self.model,
                 now,
                 slots: &slots,
                 agents: &agents,
@@ -300,10 +300,6 @@ impl Controller {
                 Effect::Switch(id) => {
                     self.set_active(id)?;
                     self.store.start_entry(id, now)?;
-                }
-                Effect::SetModel(i) => {
-                    self.model = i;
-                    self.store.set_setting(KEY_MODEL, &i.to_string())?;
                 }
                 Effect::Beep(pattern) => self.device_lines.push(json!({"cmd": "beep", "pattern": pattern}).to_string()),
                 Effect::OpenWindow => self.window = Some(WindowRequest::Main),
@@ -329,9 +325,18 @@ impl Controller {
                         Some(id) => self.store.folders(id)?.into_iter().next(),
                         None => None,
                     };
-                    let assistant = if self.model == GEMINI { Assistant::Gemini } else { Assistant::Claude };
-                    self.mac.push(MacRequest::NewWindow { folder, assistant });
+                    self.mac.push(MacRequest::NewWindow { folder, assistant: Assistant::Claude });
                 }
+                Effect::EmptyWindow => {
+                    self.mac.push(MacRequest::EmptyWindow);
+                }
+                Effect::Review => match self.active {
+                    Some(id) => {
+                        let folder = self.store.folders(id)?.into_iter().next();
+                        self.mac.push(MacRequest::NewWindow { folder, assistant: Assistant::Review });
+                    }
+                    None => self.notify("Erst ein Projekt waehlen", now_ms),
+                },
                 Effect::Answer(allow) => {
                     if !self.asks.is_empty() {
                         let ask = self.asks.remove(0);
@@ -578,7 +583,6 @@ impl Controller {
             active: self.active,
             running_since: self.running_since()?,
             totals: &totals,
-            model: self.model,
             now,
             slots: &slots,
             agents: &agents,
@@ -645,23 +649,63 @@ impl Controller {
         }
         self.store.set_agent(project, n, &w.app, &w.title, &workspace, now)?;
         self.forget_agent((project, n));
-        self.ok_beep(&format!("A{n}: {workspace}"), now_ms);
+        self.ok_beep(&format!("A{n}: {}", ascii(&agent_label(&w.title, &workspace))), now_ms);
         Ok(())
     }
 
-    /// Long press on a free project key: the frontmost window becomes a new
-    /// project there, named after the window. Renaming is in the app.
-    pub fn project_from_window(&mut self, slot: u8, front: Option<&AppWindow>, now: i64, now_ms: u64) -> Result<(), Error> {
+    /// A4 after its key started a review in the window `workspace`: the
+    /// reviewer is that window's Gemini chat, so A4 takes it right away and
+    /// needs no long press.
+    pub fn review_started(&mut self, workspace: &str, now: i64, now_ms: u64) -> Result<(), Error> {
+        let Some(project) = self.active else { return Ok(()) };
+        let title = format!("{REVIEW_TAB} \u{2014} {workspace}");
+        self.store.set_agent(project, REVIEWER, VSCODE, &title, workspace, now)?;
+        self.forget_agent((project, REVIEWER));
+        self.notify(&format!("A{REVIEWER} Review: Cmd+V, Enter"), now_ms);
+        Ok(())
+    }
+
+    /// Long press on a free project key: the frontmost window becomes a
+    /// project there. A VS Code window that Project Manager knows (`listed`)
+    /// takes its name, area colour and folder, and a project that already
+    /// has that folder moves onto the key instead of a second one. Any other
+    /// window is named after its title. Renaming is in the app.
+    pub fn project_from_window(
+        &mut self,
+        slot: u8,
+        front: Option<&AppWindow>,
+        listed: Option<&Listed>,
+        now: i64,
+        now_ms: u64,
+    ) -> Result<(), Error> {
         let Some(w) = front else {
             self.front_missing(now_ms);
             return Ok(());
         };
-        let base = if w.title.trim().is_empty() { w.app_name.trim() } else { w.title.trim() };
-        let name: String = base.chars().take(32).collect();
-        let name = if name.is_empty() { format!("Projekt P{slot}") } else { name };
-        let used: Vec<String> = self.store.projects()?.into_iter().map(|p| p.color).collect();
-        let color = PROJECT_COLORS.iter().find(|c| !used.iter().any(|u| u == *c)).unwrap_or(&PROJECT_COLORS[0]);
-        let id = self.store.add_project(&name, color)?;
+        let existing = match listed {
+            Some(l) => self.store.project_for_path(&l.folder)?,
+            None => None,
+        };
+        let (id, name) = if let Some(id) = existing {
+            let name = self.store.projects()?.into_iter().find(|p| p.id == id).map(|p| p.name).unwrap_or_default();
+            (id, name)
+        } else {
+            let base = match listed {
+                Some(l) => l.name.trim(),
+                None if w.title.trim().is_empty() => w.app_name.trim(),
+                None => w.title.trim(),
+            };
+            let name: String = base.chars().take(32).collect();
+            let name = if name.is_empty() { format!("Projekt P{slot}") } else { name };
+            let used: Vec<String> = self.store.projects()?.into_iter().map(|p| p.color).collect();
+            let free = PROJECT_COLORS.iter().find(|c| !used.iter().any(|u| u == *c)).unwrap_or(&PROJECT_COLORS[0]);
+            let color = listed.and_then(|l| l.color.as_deref()).unwrap_or(free);
+            let id = self.store.add_project(&name, color)?;
+            if let Some(l) = listed {
+                self.store.add_folder(id, &l.folder)?;
+            }
+            (id, name)
+        };
         self.store.set_slot(slot, Some(id))?;
         self.store.add_window(id, w, now)?;
         self.set_active(id)?;
@@ -717,7 +761,6 @@ impl Controller {
             active: self.active,
             running: since.is_some(),
             session: since.map(|s| now - s).unwrap_or(0),
-            model: MODELS[self.model].to_string(),
             device: self.device.clone(),
             slept: self.slept,
             slots: self.store.slots()?,
@@ -768,6 +811,17 @@ impl Controller {
         self.store.restore_project(id)?;
         if self.active.is_none() {
             self.set_active(id)?;
+        }
+        Ok(())
+    }
+
+    /// For good, archived projects only (see `Store::delete_project`).
+    pub fn delete_project(&mut self, id: i64) -> Result<(), Error> {
+        self.store.delete_project(id)?;
+        self.states.retain(|(p, _), _| *p != id);
+        self.sessions.retain(|_, (p, _)| *p != id);
+        if self.active == Some(id) {
+            self.active = self.store.projects()?.first().map(|p| p.id);
         }
         Ok(())
     }
@@ -859,17 +913,6 @@ impl Controller {
         Ok(())
     }
 
-    pub fn models(&self) -> Vec<&'static str> {
-        MODELS.to_vec()
-    }
-
-    pub fn set_model(&mut self, index: usize) -> Result<(), Error> {
-        if index >= MODELS.len() {
-            return Err(Error::Invalid("Dieses Modell gibt es nicht.".into()));
-        }
-        self.model = index;
-        self.store.set_setting(KEY_MODEL, &index.to_string())
-    }
 }
 
 #[cfg(test)]
@@ -996,7 +1039,7 @@ mod tests {
         let mut c = controller();
         c.on_line(r#"{"evt":"key","key":"slot","n":6,"press":"long"}"#, NOW, 0).unwrap();
         assert_eq!(c.take_mac_requests(), [MacRequest::NewProject { slot: 6 }]);
-        c.project_from_window(6, Some(&front("com.figma.Desktop", "Logo Kliqtape")), NOW, 0).unwrap();
+        c.project_from_window(6, Some(&front("com.figma.Desktop", "Logo Kliqtape")), None, NOW, 0).unwrap();
         let o = c.overview(NOW).unwrap();
         let id = o.slots[5].unwrap();
         let p = o.projects.iter().find(|p| p.project.id == id).unwrap();
@@ -1008,8 +1051,32 @@ mod tests {
         let focus = c.take_mac_requests();
         assert!(matches!(&focus[..], [MacRequest::FocusAll { windows }] if windows[0].title == "Logo Kliqtape"));
         // nothing in front: no project
-        c.project_from_window(5, None, NOW, 0).unwrap();
+        c.project_from_window(5, None, None, NOW, 0).unwrap();
         assert_eq!(c.overview(NOW).unwrap().slots[4], None);
+    }
+
+    #[test]
+    fn a_window_project_manager_knows_takes_its_name_area_and_folder() {
+        let mut c = controller();
+        let listed = Listed {
+            name: "Leitstand".into(),
+            folder: "/Users/x/Developer/leitstand".into(),
+            color: Some("#a855f7".into()),
+        };
+        let w = front(VSCODE, "Claude Code \u{2014} leitstand (Workspace)");
+        c.project_from_window(6, Some(&w), Some(&listed), NOW, 0).unwrap();
+        let o = c.overview(NOW).unwrap();
+        let id = o.slots[5].unwrap();
+        let p = &o.projects.iter().find(|p| p.project.id == id).unwrap().project;
+        assert_eq!((p.name.as_str(), p.color.as_str()), ("Leitstand", "#a855f7"), "not the window title");
+        assert_eq!(c.project_detail(id).unwrap().folders, ["/Users/x/Developer/leitstand"]);
+        // the same repo on another key: the project moves there, no second one
+        let count = o.projects.len();
+        c.project_from_window(5, Some(&w), Some(&listed), NOW, 0).unwrap();
+        let o = c.overview(NOW).unwrap();
+        assert_eq!(o.projects.len(), count);
+        assert_eq!((o.slots[4], o.slots[5]), (Some(id), None));
+        assert_eq!(c.project_detail(id).unwrap().windows.len(), 1);
     }
 
     #[test]
@@ -1033,6 +1100,34 @@ mod tests {
     }
 
     #[test]
+    fn reviewer_key_starts_a_review_in_the_project_folder() {
+        let mut c = controller();
+        let id = c.overview(NOW).unwrap().active.unwrap();
+        c.add_folder(id, "/Users/x/Developer/kliqtape").unwrap();
+        c.on_line(r#"{"evt":"key","key":"agent","n":4,"press":"short"}"#, NOW, 0).unwrap();
+        let folder = Some("/Users/x/Developer/kliqtape".to_string());
+        assert_eq!(c.take_mac_requests(), [MacRequest::NewWindow { folder, assistant: Assistant::Review }]);
+        // A1..A3 stay as they were: free and short is only a double beep
+        c.on_line(r#"{"evt":"key","key":"agent","n":3,"press":"short"}"#, NOW, 0).unwrap();
+        assert!(c.take_mac_requests().is_empty());
+    }
+
+    #[test]
+    fn a_started_review_takes_a4_without_a_long_press() {
+        let mut c = controller();
+        c.review_started("leitstand (Workspace)", NOW, 0).unwrap();
+        let a4 = c.overview(NOW).unwrap().agents[3].clone().unwrap();
+        assert_eq!(agent_label(&a4.title, &a4.workspace), REVIEW_TAB);
+        assert_eq!(a4.workspace, "leitstand (Workspace)");
+        assert_eq!(state(&c, NOW, 100)["footer"], "A4 Review: Cmd+V, Enter");
+        // now short brings it back, long lets go
+        c.on_line(r#"{"evt":"key","key":"agent","n":4,"press":"short"}"#, NOW, 0).unwrap();
+        assert!(matches!(&c.take_mac_requests()[..], [MacRequest::Focus { n: 4, .. }]));
+        c.on_line(r#"{"evt":"key","key":"agent","n":4,"press":"long"}"#, NOW, 0).unwrap();
+        assert!(c.overview(NOW).unwrap().agents[3].is_none());
+    }
+
+    #[test]
     fn model_key_opens_vs_code_in_the_project_folder() {
         let mut c = controller();
         let id = c.overview(NOW).unwrap().active.unwrap();
@@ -1042,14 +1137,10 @@ mod tests {
         c.add_folder(id, "/Users/x/Developer/kliqtape").unwrap();
         c.on_line(r#"{"evt":"key","key":"model","press":"short"}"#, NOW, 0).unwrap();
         let folder = Some("/Users/x/Developer/kliqtape".to_string());
-        assert_eq!(c.take_mac_requests(), [MacRequest::NewWindow { folder: folder.clone(), assistant: claude }]);
-        // Gemini chosen on the device: the key starts Antigravity
+        assert_eq!(c.take_mac_requests(), [MacRequest::NewWindow { folder, assistant: claude }]);
+        // long: an empty window outside the projects
         c.on_line(r#"{"evt":"key","key":"model","press":"long"}"#, NOW, 0).unwrap();
-        c.on_line(r#"{"evt":"knob","delta":2}"#, NOW, 0).unwrap();
-        c.on_line(r#"{"evt":"knob","press":"short"}"#, NOW, 0).unwrap();
-        assert_eq!(c.overview(NOW).unwrap().model, "Gemini");
-        c.on_line(r#"{"evt":"key","key":"model","press":"short"}"#, NOW, 0).unwrap();
-        assert_eq!(c.take_mac_requests(), [MacRequest::NewWindow { folder, assistant: Assistant::Gemini }]);
+        assert_eq!(c.take_mac_requests(), [MacRequest::EmptyWindow]);
     }
 
     fn hook(c: &mut Controller, v: Value, front: Option<&AppWindow>, ms: u64) -> Option<u64> {
@@ -1123,8 +1214,8 @@ mod tests {
         assert_eq!(c.take_mac_requests(), [MacRequest::Assign { n: 2 }]);
         c.assign_agent(2, Some(&front(VSCODE, "main.rs \u{2014} leitstand")), NOW, 0).unwrap();
         assert_eq!(c.overview(NOW).unwrap().agents[1].as_ref().unwrap().workspace, "leitstand");
-        assert_eq!(state(&c, NOW, 100)["footer"], "A2: leitstand");
-        assert_ne!(state(&c, NOW, NOTICE_MS)["footer"], "A2: leitstand", "notice times out");
+        assert_eq!(state(&c, NOW, 100)["footer"], "A2: main.rs", "named after its tab");
+        assert_ne!(state(&c, NOW, NOTICE_MS)["footer"], "A2: main.rs", "notice times out");
         c.on_line(r#"{"evt":"key","key":"agent","n":2,"press":"short"}"#, NOW, 0).unwrap();
         assert_eq!(
             c.take_mac_requests(),
@@ -1203,14 +1294,6 @@ mod tests {
         let cal = c.calendar(NOW - 86_400, NOW, NOW).unwrap();
         assert_eq!(cal.entries.len(), 1);
         assert!(cal.projects.iter().any(|p| p.id == id));
-    }
-
-    #[test]
-    fn model_from_the_window() {
-        let mut c = controller();
-        c.set_model(0).unwrap();
-        assert_eq!(c.overview(NOW).unwrap().model, "Haiku 5.5");
-        assert!(c.set_model(9).is_err());
     }
 
     #[test]

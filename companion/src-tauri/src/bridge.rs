@@ -196,6 +196,18 @@ impl Bridge {
         self.lock().windows.iter().find(|w| w.folders.iter().any(|f| f.trim_end_matches('/') == folder)).map(|w| w.workspace.clone())
     }
 
+    /// The folders of the open window whose workspace name is one part of
+    /// `title`. Any part, not the last: VS Code adds the profile name after
+    /// the folder ("Claude Code \u{2014} leitstand \u{2014} Web & App").
+    pub fn folders_in_title(&self, title: &str) -> Option<(String, Vec<String>)> {
+        let parts: Vec<&str> = title.split(" \u{2014} ").map(|p| p.trim().trim_start_matches('\u{25cf}').trim()).collect();
+        self.lock()
+            .windows
+            .iter()
+            .find(|w| !w.workspace.is_empty() && parts.contains(&w.workspace.as_str()))
+            .map(|w| (w.workspace.clone(), w.folders.clone()))
+    }
+
     /// Selects the tab `label` in the window that has it.
     pub fn show(&self, label: &str) -> Option<bool> {
         self.ask(|_| true, json!({"cmd": "show", "label": label}))

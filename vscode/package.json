@@ -1,8 +1,8 @@
 {
   "name": "leitstand-vscode",
   "displayName": "Leitstand",
-  "description": "Verbindet VS Code mit dem Leitstand: Agent-Tasten holen Claude- und Gemini-Tabs nach vorn, Bestätigen und Abbrechen wirken im Fenster.",
-  "version": "0.1.0",
+  "description": "Verbindet VS Code mit dem Leitstand: Agent-Tasten holen Claude- und Gemini-Tabs nach vorn, A4 startet eine Prüfung mit Gemini, Bestätigen und Abbrechen wirken im Fenster.",
+  "version": "0.2.0",
   "publisher": "lodlxd",
   "license": "MIT",
   "private": true,
