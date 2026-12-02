@@ -79,14 +79,57 @@ pub struct Ask {
     /// For the footer, ASCII
     pub text: String,
     pub since_ms: u64,
+    /// Only Abbrechen works on the device (docs/SECURITY.md)
+    pub critical: bool,
 }
 
-/// What the model key (Claude) or the reviewer key A4 starts.
+/// Commands that reach beyond this Mac or cannot be undone. The device keys
+/// must never approve them, because anyone on the USB line can send a key
+/// press (docs/SECURITY.md). Matched as parts of the lowercased command,
+/// so `rm -rf` is caught by `rm -r`. Kept short on purpose: when in doubt,
+/// add to it.
+pub const CRITICAL_COMMANDS: [&str; 20] = [
+    "git push",
+    "git reset --hard",
+    "git clean",
+    "git branch -d",
+    "git rebase",
+    "git filter",
+    "rm -r",
+    "rm -f",
+    "sudo ",
+    "gh pr merge",
+    "gh repo",
+    "gh release",
+    "gh api",
+    "kubectl delete",
+    "kubectl apply",
+    "docker system prune",
+    "curl ",
+    "ssh ",
+    "scp ",
+    "rsync ",
+];
+
+/// Whether a permission request may only be approved at the Mac. Tools of
+/// MCP servers count as critical: they can do anything outside this Mac.
+pub fn is_critical(h: &HookInput) -> bool {
+    let tool = h.tool_name.as_deref().unwrap_or("");
+    if tool.starts_with("mcp__") {
+        return true;
+    }
+    if tool != "Bash" {
+        return false;
+    }
+    let command = h.tool_input.as_ref().and_then(|i| i.get("command")).and_then(Value::as_str).unwrap_or("");
+    let command = command.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+    CRITICAL_COMMANDS.iter().any(|c| command.contains(c))
+}
+
+/// What the model key starts. A4 has its own request (`MacRequest::Review`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Assistant {
     Claude,
-    /// Gemini in Antigravity with the review request ready to paste (vscode/src/extension.ts)
-    Review,
 }
 
 /// What Bestätigen and Abbrechen do in VS Code when nothing is asked.
@@ -115,7 +158,6 @@ impl Assistant {
     pub fn new_chat(self) -> &'static str {
         match self {
             Self::Claude => "new_claude",
-            Self::Review => "review",
         }
     }
 }

@@ -10,7 +10,7 @@ use serde_json::json;
 
 use crate::assist::{
     ASK_WAIT_MS, AgentState, Ask, AssistAction, Assistant, HookInput, REVIEW_TAB, agent_label, ascii, ask_text, folder_name,
-    tab_label,
+    is_critical, tab_label,
 };
 use crate::colors::Colors;
 use crate::engine::{Effect, Engine, REVIEWER, Snapshot, Totals};
@@ -135,6 +135,10 @@ pub enum MacRequest {
     NewWindow { folder: Option<String>, assistant: Assistant },
     /// A new empty VS Code window in the default profile
     EmptyWindow,
+    /// A4: a Gemini chat with the review request in the window of `folder`,
+    /// then A4 of `project` takes it (the project of the key press, even if
+    /// another one is active by then)
+    Review { project: i64, folder: String },
     /// Bestätigen or Abbrechen in the VS Code window in front
     Assist(AssistAction),
     /// Bring agent `n`'s window to the front
@@ -331,12 +335,18 @@ impl Controller {
                     self.mac.push(MacRequest::EmptyWindow);
                 }
                 Effect::Review => match self.active {
-                    Some(id) => {
-                        let folder = self.store.folders(id)?.into_iter().next();
-                        self.mac.push(MacRequest::NewWindow { folder, assistant: Assistant::Review });
-                    }
+                    Some(project) => match self.store.folders(project)?.into_iter().next() {
+                        Some(folder) => self.mac.push(MacRequest::Review { project, folder }),
+                        // Without a folder there is no repo to review
+                        None => self.notify("A4: Projekt hat keinen Ordner", now_ms),
+                    },
                     None => self.notify("Erst ein Projekt waehlen", now_ms),
                 },
+                // Critical requests stay open: only the Mac may approve them
+                Effect::Answer(true) if self.asks.first().is_some_and(|a| a.critical) => {
+                    self.notify("Kritisch: nur am Mac freigeben", now_ms);
+                    self.device_lines.push(json!({"cmd": "beep", "pattern": "double"}).to_string());
+                }
                 Effect::Answer(allow) => {
                     if !self.asks.is_empty() {
                         let ask = self.asks.remove(0);
@@ -497,7 +507,8 @@ impl Controller {
         }
         let id = self.next_ask;
         self.next_ask += 1;
-        self.asks.push(Ask { id, session: h.session_id.clone(), agent, text: ask_text(h), since_ms: now_ms });
+        let critical = is_critical(h);
+        self.asks.push(Ask { id, session: h.session_id.clone(), agent, text: ask_text(h), since_ms: now_ms, critical });
         self.device_lines.push(json!({"cmd": "beep", "pattern": "double"}).to_string());
         Ok(Some(id))
     }
@@ -600,7 +611,8 @@ impl Controller {
             && notice.is_none()
         {
             let who = ask.agent.filter(|(p, _)| Some(*p) == self.active).map(|(_, n)| format!("A{n} ")).unwrap_or_default();
-            st["footer"] = json!(format!("{who}{}  OK? / X", ask.text));
+            let keys = if ask.critical { "! Mac / X" } else { "OK? / X" };
+            st["footer"] = json!(format!("{who}{}  {keys}", ask.text));
         }
         Ok(st.to_string())
     }
@@ -656,8 +668,7 @@ impl Controller {
     /// A4 after its key started a review in the window `workspace`: the
     /// reviewer is that window's Gemini chat, so A4 takes it right away and
     /// needs no long press.
-    pub fn review_started(&mut self, workspace: &str, now: i64, now_ms: u64) -> Result<(), Error> {
-        let Some(project) = self.active else { return Ok(()) };
+    pub fn review_started(&mut self, project: i64, workspace: &str, now: i64, now_ms: u64) -> Result<(), Error> {
         let title = format!("{REVIEW_TAB} \u{2014} {workspace}");
         self.store.set_agent(project, REVIEWER, VSCODE, &title, workspace, now)?;
         self.forget_agent((project, REVIEWER));
@@ -734,8 +745,11 @@ impl Controller {
         self.device_lines.push(json!({"cmd": "beep", "pattern": "double"}).to_string());
     }
 
+    /// Waiting requests go too: without the device nobody can answer them
+    /// there, and Claude Code's own dialog takes over at once.
     pub fn device_lost(&mut self) {
         self.device = None;
+        self.asks.clear();
     }
 
     fn queue_device_settings(&mut self) {
@@ -1103,10 +1117,14 @@ mod tests {
     fn reviewer_key_starts_a_review_in_the_project_folder() {
         let mut c = controller();
         let id = c.overview(NOW).unwrap().active.unwrap();
+        // no folder yet: nothing to review, the display says so
+        c.on_line(r#"{"evt":"key","key":"agent","n":4,"press":"short"}"#, NOW, 0).unwrap();
+        assert!(c.take_mac_requests().is_empty());
+        assert_eq!(state(&c, NOW, 100)["footer"], "A4: Projekt hat keinen Ordner");
         c.add_folder(id, "/Users/x/Developer/kliqtape").unwrap();
         c.on_line(r#"{"evt":"key","key":"agent","n":4,"press":"short"}"#, NOW, 0).unwrap();
-        let folder = Some("/Users/x/Developer/kliqtape".to_string());
-        assert_eq!(c.take_mac_requests(), [MacRequest::NewWindow { folder, assistant: Assistant::Review }]);
+        let folder = "/Users/x/Developer/kliqtape".to_string();
+        assert_eq!(c.take_mac_requests(), [MacRequest::Review { project: id, folder }]);
         // A1..A3 stay as they were: free and short is only a double beep
         c.on_line(r#"{"evt":"key","key":"agent","n":3,"press":"short"}"#, NOW, 0).unwrap();
         assert!(c.take_mac_requests().is_empty());
@@ -1115,7 +1133,8 @@ mod tests {
     #[test]
     fn a_started_review_takes_a4_without_a_long_press() {
         let mut c = controller();
-        c.review_started("leitstand (Workspace)", NOW, 0).unwrap();
+        let project = c.overview(NOW).unwrap().active.unwrap();
+        c.review_started(project, "leitstand (Workspace)", NOW, 0).unwrap();
         let a4 = c.overview(NOW).unwrap().agents[3].clone().unwrap();
         assert_eq!(agent_label(&a4.title, &a4.workspace), REVIEW_TAB);
         assert_eq!(a4.workspace, "leitstand (Workspace)");
@@ -1182,14 +1201,14 @@ mod tests {
         let dir = "/Users/x/Developer/leitstand";
         c.assign_agent(1, Some(&vscode("Fix LEDs \u{2014} leitstand")), NOW, 0).unwrap();
         let ask = json!({"hook_event_name":"PermissionRequest","session_id":"s1","cwd":dir,
-                         "tool_name":"Bash","tool_input":{"command":"git push"}});
+                         "tool_name":"Bash","tool_input":{"command":"npm test"}});
         assert_eq!(hook(&mut c, ask.clone(), None, 0), None, "no device, no waiting");
         c.on_line(r#"{"evt":"hello","fw":"0.7.0","proto":1}"#, NOW, 0).unwrap();
         c.take_device_lines();
         let id = hook(&mut c, ask.clone(), None, 0).expect("waits");
         assert_eq!(c.take_device_lines(), [r#"{"cmd":"beep","pattern":"double"}"#]);
         let st = state(&c, NOW, NOTICE_MS);
-        assert_eq!(st["footer"], "A1 Bash: git push  OK? / X");
+        assert_eq!(st["footer"], "A1 Bash: npm test  OK? / X");
         assert_eq!(st["agents"][0]["mode"], "pulse");
         c.on_line(r#"{"evt":"key","key":"confirm","press":"short"}"#, NOW, 0).unwrap();
         assert_eq!(c.answer_for(id), Some(true));
@@ -1205,6 +1224,29 @@ mod tests {
         c.set_approvals(false).unwrap();
         assert_eq!(hook(&mut c, ask, None, 0), None);
         assert!(!c.overview(NOW).unwrap().approvals);
+    }
+
+    #[test]
+    fn critical_requests_can_only_be_denied_on_the_device() {
+        let mut c = controller();
+        let dir = "/Users/x/Developer/leitstand";
+        c.on_line(r#"{"evt":"hello","fw":"0.7.0","proto":1}"#, NOW, 0).unwrap();
+        for command in ["git push origin main", "rm -rf build", "sudo  launchctl", "ssh pi", "GIT  PUSH -f"] {
+            let ask = json!({"hook_event_name":"PermissionRequest","session_id":"s1","cwd":dir,
+                             "tool_name":"Bash","tool_input":{"command":command}});
+            let id = hook(&mut c, ask, None, 0).expect("waits");
+            assert!(state(&c, NOW, NOTICE_MS)["footer"].as_str().unwrap().ends_with("! Mac / X"), "{command}");
+            c.on_line(r#"{"evt":"key","key":"confirm","press":"short"}"#, NOW, 0).unwrap();
+            assert_eq!(c.answer_for(id), None, "{command}: Bestaetigen does nothing");
+            assert!(c.is_asking(id), "{command}: still open for the Mac");
+            c.on_line(r#"{"evt":"key","key":"cancel","press":"short"}"#, NOW, 0).unwrap();
+            assert_eq!(c.answer_for(id), Some(false), "{command}: Abbrechen denies");
+        }
+        // tools of MCP servers too
+        let ask = json!({"hook_event_name":"PermissionRequest","session_id":"s1","cwd":dir,"tool_name":"mcp__github__merge"});
+        let id = hook(&mut c, ask, None, 0).unwrap();
+        c.on_line(r#"{"evt":"key","key":"confirm","press":"short"}"#, NOW, 0).unwrap();
+        assert_eq!(c.answer_for(id), None);
     }
 
     #[test]

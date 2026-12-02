@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use leitstand_core::assist::{Assistant, REVIEW_TAB, folder_name, tab_label};
+use leitstand_core::assist::{REVIEW_TAB, tab_label};
 use leitstand_core::colors::Colors;
 use leitstand_core::controller::{
     Calendar, Controller, DeviceSettings, MacRequest, Overview, ProjectDetail, WindowRef,
@@ -174,6 +174,14 @@ fn focus_agent(state: State<Shared>, n: u8) -> Res<()> {
 /// An agent's window to the front. With the Leitstand extension in that
 /// VS Code window, the extension selects the tab (no typing); without it,
 /// the old way through Quick Open.
+/// Brings the VS Code window named `workspace` to the front.
+fn raise_vscode(workspace: &str) {
+    let w = WindowRef { app: VSCODE.into(), title: String::new(), workspace: workspace.into() };
+    if let Err(e) = mac::raise_window(&w) {
+        log(&format!("raise {workspace}: {e}"));
+    }
+}
+
 fn show_agent(w: &WindowRef) -> Result<(), String> {
     let b = bridge();
     if w.app != VSCODE || b.windows() == 0 {
@@ -388,16 +396,9 @@ fn run_mac_request(request: MacRequest, shared: &Shared) {
             // second window (VS Code would only bring the first one back)
             let open = folder.as_deref().and_then(|f| bridge().workspace_of_folder(f));
             if let Some(ws) = open {
-                let w = WindowRef { app: VSCODE.into(), title: String::new(), workspace: ws.clone() };
-                if let Err(e) = mac::raise_window(&w) {
-                    log(&format!("raise {ws}: {e}"));
-                }
+                raise_vscode(&ws);
                 if bridge().run_in(&ws, assistant.new_chat()) != Some(true) {
                     shared.lock().notify("Neuer Chat ging nicht", shared.ms());
-                } else if assistant == Assistant::Review {
-                    // Lock released before `report`, which locks again on an error
-                    let r = shared.lock().review_started(&ws, now(), shared.ms());
-                    report("review", r);
                 }
                 return;
             }
@@ -406,11 +407,29 @@ fn run_mac_request(request: MacRequest, shared: &Shared) {
                 shared.lock().notify(&e, shared.ms());
             } else if let Some(f) = folder {
                 bridge().queue(&f, assistant.new_chat());
-                if assistant == Assistant::Review {
-                    // The new window will be named after its folder
-                    let r = shared.lock().review_started(folder_name(&f), now(), shared.ms());
+            }
+        }
+        MacRequest::Review { project, folder } => {
+            if let Some(ws) = bridge().workspace_of_folder(&folder) {
+                raise_vscode(&ws);
+                if bridge().run_in(&ws, "review") == Some(true) {
+                    // Only now: the chat is open and the request on the clipboard.
+                    // The lock is released before `report`, which locks again.
+                    let r = shared.lock().review_started(project, &ws, now(), shared.ms());
                     report("review", r);
+                } else {
+                    shared.lock().notify("A4: Gemini ging nicht (Antigravity da?)", shared.ms());
                 }
+                return;
+            }
+            // No window yet: the review starts once it is open. A4 stays free,
+            // because nobody knows yet whether that works.
+            if let Err(e) = mac::new_window(Some(&folder)) {
+                log(&format!("new window: {e}"));
+                shared.lock().notify(&e, shared.ms());
+            } else {
+                bridge().queue(&folder, "review");
+                shared.lock().notify("A4: Pruefung startet im neuen Fenster", shared.ms());
             }
         }
         MacRequest::EmptyWindow => {

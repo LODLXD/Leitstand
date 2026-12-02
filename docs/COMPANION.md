@@ -169,9 +169,9 @@ Folgen für die Firmware (eigener PR, Protokollversion 2):
 | A1 bis A3, frei | Doppelpiep | das vordere Fenster wird dieser Agent des aktiven Projekts |
 | A4, frei | Prüfung: neuer Gemini-Chat (Antigravity) im Fenster des Projekts, der Prüfauftrag liegt in der Zwischenablage. A4 ist danach als „Gemini Review“ belegt, kurz holt das Fenster mit dem Gemini-Panel nach vorn | das vordere Fenster wird dieser Agent des aktiven Projekts |
 | Modell | neuer Claude-Chat im Fenster des aktiven Projekts (neues Fenster im ersten Ordner, wenn keins offen ist) | neues leeres VS-Code-Fenster im Default-Profil, für alles außerhalb der Projekte |
+| Pausieren | Timer stoppen oder starten | |
 
 Die Modellauswahl am Gerät ist seit 02.12.2026 entfallen: Das Modell wählt man in Claude Code selbst, Gemini kommt über A4. Das Feld links unten auf dem Display bleibt dadurch leer.
-| Pausieren | Timer stoppen oder starten | |
 
 - **Agents gehören zu einem Projekt**, jedes hat eigene A1 bis A4. Leuchten nur mit Fenster.
 - **Name eines Agents** ist der Name seines Chat-Tabs (Claude benennt den Tab nach der Sitzung), sonst der Ordner. Deshalb erst den ersten Auftrag schicken, dann zuweisen.
