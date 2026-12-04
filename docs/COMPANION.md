@@ -170,6 +170,7 @@ Folgen für die Firmware (eigener PR, Protokollversion 2):
 | A4, frei | Prüfung: neuer Gemini-Chat (Antigravity) im Fenster des Projekts, der Prüfauftrag liegt in der Zwischenablage. A4 ist danach als „Gemini Review“ belegt, kurz holt das Fenster mit dem Gemini-Panel nach vorn | das vordere Fenster wird dieser Agent des aktiven Projekts |
 | Modell | neuer Claude-Chat im Fenster des aktiven Projekts (neues Fenster im ersten Ordner, wenn keins offen ist) | neues leeres VS-Code-Fenster im Default-Profil, für alles außerhalb der Projekte |
 | Pausieren | Timer stoppen oder starten | |
+| Bestätigen | Rückfrage von Claude Code erlauben (siehe SECURITY.md), sonst Bestätigen im VS-Code-Fenster vorne | Ansicht „Freigabe SSH“ (seit 0.5.0): Rad wählt 15 oder 30 min für GitHub oder GitHub + Pi, Bestätigen kurz öffnet nach einer Berührung am YubiKey, X schließt alle Freigaben. Die offene Freigabe steht rechts im Footer |
 
 Die Modellauswahl am Gerät ist seit 02.12.2026 entfallen: Das Modell wählt man in Claude Code selbst, Gemini kommt über A4. Das Feld links unten auf dem Display bleibt dadurch leer.
 

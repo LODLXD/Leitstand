@@ -34,6 +34,23 @@ fn osascript(script: &str, args: &[&str]) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&out.stdout).trim_end_matches('\n').to_string())
 }
 
+/// Runs `~/.local/bin/freigabe` (Aaron's YubiKey setup, outside this repo)
+/// and waits for it: opening waits for a YubiKey touch per target. The
+/// device shows the last line it printed on errors.
+pub fn freigabe(args: &[String]) -> Result<(), String> {
+    let home = std::env::var("HOME").map_err(|_| "HOME fehlt".to_string())?;
+    let path = std::path::Path::new(&home).join(".local/bin/freigabe");
+    if !path.exists() {
+        return Err("freigabe fehlt (~/.local/bin)".into());
+    }
+    let out = Command::new(path).args(args).output().map_err(|e| format!("freigabe: {e}"))?;
+    if out.status.success() {
+        return Ok(());
+    }
+    let err = String::from_utf8_lossy(&out.stderr);
+    Err(err.lines().rfind(|l| !l.trim().is_empty()).unwrap_or("Freigabe ging nicht").chars().take(60).collect())
+}
+
 /// A new VS Code window, in `folder` if given. VS Code hands the arguments
 /// to its running instance, so this also works when it is already open.
 pub fn new_window(folder: Option<&str>) -> Result<(), String> {
