@@ -17,7 +17,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use leitstand_core::assist::{REVIEW_TAB, tab_label};
 use leitstand_core::colors::Colors;
 use leitstand_core::controller::{
-    Calendar, Controller, DeviceSettings, MacRequest, Overview, ProjectDetail, WindowRef,
+    Calendar, Controller, DeviceSettings, MacRequest, Overview, ProjectDetail, RELEASE_FILE, Release, WindowRef,
+    parse_release,
 };
 use leitstand_core::project_manager::{self, Listed};
 use leitstand_core::store::{AppWindow, Project, Store, VSCODE};
@@ -317,6 +318,7 @@ fn device_loop(shared: Shared, app: AppHandle) {
         let mut buffer: Vec<u8> = Vec::new();
         let mut last_sent = String::new();
         let mut last_sent_at = Instant::now() - STATE_EVERY;
+        let mut release_read_at = Instant::now() - STATE_EVERY;
         'connected: loop {
             let mut chunk = [0u8; 512];
             match port.read(&mut chunk) {
@@ -367,6 +369,12 @@ fn device_loop(shared: Shared, app: AppHandle) {
                 let s = shared.clone();
                 thread::spawn(move || run_mac_request(request, &s));
             }
+            // The Freigabe in the footer: `freigabe` may run from a terminal
+            // too, so its status file is the truth, read once a second
+            if release_read_at.elapsed() >= STATE_EVERY {
+                release_read_at = Instant::now();
+                shared.lock().set_release(read_release());
+            }
             if let Ok(state) = shared.lock().state_line(now(), shared.ms())
                 && (state != last_sent || last_sent_at.elapsed() >= STATE_EVERY)
             {
@@ -383,6 +391,13 @@ fn device_loop(shared: Shared, app: AppHandle) {
         shared.lock().device_lost();
         thread::sleep(Duration::from_secs(1));
     }
+}
+
+/// The open Freigabe-Fenster from the status file of `freigabe`, if any.
+fn read_release() -> Option<Release> {
+    let home = std::env::var("HOME").ok()?;
+    let text = std::fs::read_to_string(std::path::Path::new(&home).join(RELEASE_FILE)).ok()?;
+    parse_release(&text)
 }
 
 /// Where `log` writes: set once at startup.
@@ -507,6 +522,29 @@ fn run_mac_request(request: MacRequest, shared: &Shared) {
                 let r = shared.lock().project_from_window(slot, w.as_ref(), listed.as_ref(), now(), shared.ms());
                 report("new project", r);
             }
+        }
+        MacRequest::OpenRelease { minutes, targets } => {
+            // Waits for the YubiKey touches (one per target), so in this thread
+            let mut args = vec![format!("{minutes}m")];
+            args.extend(targets.split_whitespace().map(str::to_string));
+            let text = match mac::freigabe(&args) {
+                Ok(()) => "Freigabe offen".to_string(),
+                Err(e) => {
+                    log(&format!("freigabe: {e}"));
+                    e
+                }
+            };
+            shared.lock().notify(&text, shared.ms());
+        }
+        MacRequest::CloseRelease => {
+            let text = match mac::freigabe(&["zu".to_string()]) {
+                Ok(()) => "Freigabe geschlossen".to_string(),
+                Err(e) => {
+                    log(&format!("freigabe zu: {e}"));
+                    e
+                }
+            };
+            shared.lock().notify(&text, shared.ms());
         }
         MacRequest::AddWindow { project } => {
             if let Ok(w) = front() {

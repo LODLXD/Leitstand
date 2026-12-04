@@ -19,6 +19,8 @@ pub const REVIEWER: u8 = AGENTS;
 pub const PREVIEW_TIMEOUT_MS: u64 = 3000;
 
 const STOPPED_COLOR: &str = "#eab308";
+/// Turquoise, like the Freigabe in the footer (the firmware's colour there)
+const RELEASE_COLOR: &str = "#14b8a6";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum View {
@@ -26,11 +28,24 @@ pub enum View {
     Preview,
     /// Long press on a project key: add a window or end the project
     Close,
+    /// Long press on Bestätigen: open a Freigabe-Fenster (SSH for 15 or 30
+    /// minutes, docs/COMPANION.md) or close it
+    Release,
 }
 
 /// Choices in the close view, in this order on the display.
 pub const CLOSE_CHOICES: [&str; 4] =
     ["Vorderes Fenster dazu", "Projekt beenden", "Beenden + Programme zu", "Abbrechen"];
+
+/// Choices in the Freigabe view: label, minutes, targets of `freigabe`.
+/// Opening always needs a YubiKey touch on the Mac, so a key press on the
+/// device alone opens nothing.
+pub const RELEASE_CHOICES: [(&str, u8, &str); 4] = [
+    ("15 min GitHub", 15, "github"),
+    ("30 min GitHub", 30, "github"),
+    ("15 min GitHub + Pi", 15, "github pi"),
+    ("30 min GitHub + Pi", 30, "github pi"),
+];
 
 /// What the app has to do after an event.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,6 +87,10 @@ pub enum Effect {
     /// Bestätigen, Abbrechen (short and long) with nothing asked: in the
     /// VS Code window in front.
     Assist(AssistAction),
+    /// Open a Freigabe-Fenster: `freigabe <minutes>m <targets>`
+    OpenRelease { minutes: u8, targets: &'static str },
+    /// Close every Freigabe now: `freigabe zu`
+    CloseRelease,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -120,6 +139,7 @@ pub struct Engine {
     /// Project the close view is about, and the highlighted choice
     close_id: i64,
     close_sel: usize,
+    release_sel: usize,
 }
 
 impl Default for Engine {
@@ -130,7 +150,7 @@ impl Default for Engine {
 
 impl Engine {
     pub fn new() -> Self {
-        Self { view: View::Main, sel: 0, last_turn_ms: 0, close_id: 0, close_sel: 0 }
+        Self { view: View::Main, sel: 0, last_turn_ms: 0, close_id: 0, close_sel: 0, release_sel: 0 }
     }
 
     pub fn view(&self) -> View {
@@ -162,6 +182,10 @@ impl Engine {
             (View::Main, Event::Key(Key::Confirm, Press::Short)) => out.push(Effect::Assist(AssistAction::Accept)),
             (View::Main, Event::Key(Key::Cancel, Press::Short)) => out.push(Effect::Assist(AssistAction::Reject)),
             (View::Main, Event::Key(Key::Cancel, Press::Long)) => out.push(Effect::Assist(AssistAction::Interrupt)),
+            (View::Main, Event::Key(Key::Confirm, Press::Long)) => {
+                self.view = View::Release;
+                self.release_sel = 0;
+            }
             (View::Main, Event::Key(Key::Model, Press::Short)) => {
                 out.push(Effect::NewWindow);
                 out.push(Effect::Beep("click"));
@@ -245,6 +269,28 @@ impl Engine {
                 self.view = View::Main;
             }
             (View::Close, Event::KnobPress(Press::Long)) | (View::Close, Event::Key(Key::Cancel, _)) => {
+                self.view = View::Main;
+            }
+
+            // --- Freigabe-Fenster ---
+            (View::Release, Event::Knob(d)) => {
+                self.release_sel =
+                    (self.release_sel as i64 + *d as i64).rem_euclid(RELEASE_CHOICES.len() as i64) as usize;
+            }
+            (View::Release, Event::KnobPress(Press::Short)) | (View::Release, Event::Key(Key::Confirm, Press::Short)) => {
+                let (_, minutes, targets) = RELEASE_CHOICES[self.release_sel];
+                out.push(Effect::OpenRelease { minutes, targets });
+                out.push(Effect::Beep("click"));
+                self.view = View::Main;
+            }
+            // X closes everything that is open, not just this view
+            (View::Release, Event::Key(Key::Cancel, Press::Short)) => {
+                out.push(Effect::CloseRelease);
+                out.push(Effect::Beep("click"));
+                self.view = View::Main;
+            }
+            // Only back: a long X also comes while pairing (both keys held)
+            (View::Release, Event::KnobPress(Press::Long)) | (View::Release, Event::Key(Key::Cancel, Press::Long)) => {
                 self.view = View::Main;
             }
 
@@ -372,6 +418,21 @@ impl Engine {
                         .collect(),
                 );
                 st["footer"] = json!("Rad: waehlen - Druecken: ok - Abbrechen");
+                st
+            }
+            View::Release => {
+                let mut st = base("mode");
+                st["header"] = json!({"title": "Freigabe SSH", "color": RELEASE_COLOR});
+                st["lines"] = Value::Array(
+                    RELEASE_CHOICES
+                        .iter()
+                        .enumerate()
+                        .map(|(i, (c, _, _))| {
+                            json!({"text": c, "style": if i == self.release_sel { "active" } else { "normal" }})
+                        })
+                        .collect(),
+                );
+                st["footer"] = json!("Rad: waehlen - Gruen: Stick beruehren - X: alles zu");
                 st
             }
         }
@@ -671,6 +732,34 @@ mod tests {
         e.handle(&Event::Key(Key::Slot(3), Press::Long), &f.snap(), 0);
         assert!(e.handle(&Event::Key(Key::Cancel, Press::Short), &f.snap(), 0).is_empty());
         assert_eq!(e.view(), View::Main);
+    }
+
+    #[test]
+    fn long_confirm_opens_the_freigabe_and_x_closes_it() {
+        let f = Fixture::new();
+        let mut e = Engine::new();
+        assert!(e.handle(&Event::Key(Key::Confirm, Press::Long), &f.snap(), 0).is_empty(), "the view alone opens nothing");
+        let st = e.state(&f.snap());
+        assert_eq!((st["view"].as_str(), st["header"]["title"].as_str()), (Some("mode"), Some("Freigabe SSH")));
+        assert_eq!(st["lines"][0]["text"], "15 min GitHub");
+        // two steps on, short Bestätigen: 15 min for GitHub and the Pi
+        e.handle(&Event::Knob(2), &f.snap(), 0);
+        assert_eq!(e.state(&f.snap())["lines"][2]["style"], "active");
+        assert_eq!(
+            e.handle(&Event::Key(Key::Confirm, Press::Short), &f.snap(), 0),
+            [Effect::OpenRelease { minutes: 15, targets: "github pi" }, Effect::Beep("click")]
+        );
+        assert_eq!(e.view(), View::Main);
+        // X in the view closes everything
+        e.handle(&Event::Key(Key::Confirm, Press::Long), &f.snap(), 0);
+        assert_eq!(e.handle(&Event::Key(Key::Cancel, Press::Short), &f.snap(), 0), [Effect::CloseRelease, Effect::Beep("click")]);
+        assert_eq!(e.view(), View::Main);
+        // a long X (also part of pairing) only goes back
+        e.handle(&Event::Key(Key::Confirm, Press::Long), &f.snap(), 0);
+        assert!(e.handle(&Event::Key(Key::Cancel, Press::Long), &f.snap(), 0).is_empty());
+        assert_eq!(e.view(), View::Main);
+        // X outside the view keeps its old job
+        assert_eq!(e.handle(&Event::Key(Key::Cancel, Press::Short), &f.snap(), 0), [Effect::Assist(AssistAction::Reject)]);
     }
 
     #[test]

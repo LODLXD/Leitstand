@@ -33,9 +33,15 @@ Fragt Claude Code nach einer Erlaubnis, zeigt das Gerät sie an und piept. **Abb
 - Geprüft wird nur der Text der Anfrage, symbolische Links im Projekt werden nicht verfolgt. Wer am Gerät bestätigt, sieht nur eine Zeile: Was man nicht versteht, gibt man am Mac frei.
 - **Als Nächstes:** Die schweren Aktionen (`git push`, Merges, `sudo`, `ssh`) sollen mit Gerät **und** YubiKey freigebbar werden.
 
-## SSH-Freigabe-Fenster
+## SSH-Freigabe-Fenster (seit App 0.5.0)
 
-Gibt der Mac per Stick ein zeitlich begrenztes Fenster frei (z. B. SSH auf den Pi), zeigt das Gerät das nur an: rechts im Footer Name und Restzeit (`window`). Die Zeit zählt der Mac, nicht die Firmware.
+SSH-Schlüssel auf einem YubiKey verlangen für jede Verbindung eine Berührung. Ein Freigabe-Fenster spart das für 15 oder 30 Minuten: Pro Ziel (GitHub, Pi) wird einmal berührt, danach laufen alle Verbindungen dorthin ohne Berührung durch eine offene Verbindung (OpenSSH `ControlMaster`).
+
+- **Öffnen:** Bestätigen lang drücken, mit dem Rad Dauer und Ziel wählen, Bestätigen kurz. Die App ruft dann das Skript `freigabe` auf dem Mac auf. **Ohne Berührung am Stick öffnet sich nichts.** Ein Tastendruck am Gerät reicht also nie, auch kein gefälschter über USB.
+- **Schließen:** X in dieser Ansicht schließt sofort alle Fenster. Sonst schließen sie sich nach Ablauf und sobald der Mac aus dem Ruhezustand aufwacht.
+- **Anzeige:** Solange ein Fenster offen ist, steht rechts im Footer Ziel und Restzeit in Türkis (`window`). Die Zeit zählt der Mac, nicht die Firmware. Die App liest sie jede Sekunde aus `~/.config/stick/freigabe.json`, so erscheint auch ein Fenster, das im Terminal geöffnet wurde.
+- **Grenze:** Während ein Fenster offen ist, kann jedes Programm unter dem eigenen Benutzer die offene Verbindung ohne Berührung mitbenutzen. Darum nur kurz und nur für die Ziele, die man gerade braucht.
+- Das Skript `freigabe` gehört nicht zu diesem Repo, sondern zum YubiKey-Setup auf dem Mac. Fehlt es, meldet das Gerät „freigabe fehlt“.
 
 ## Warum
 
@@ -43,7 +49,6 @@ Wer per USB am ESP hängt, kann beliebige Events schicken, und die serielle Verb
 
 ## Offen
 
-- Welcher Schlüssel (z. B. FIDO2) und wie der Mac die Berührung prüft
-- Wie lange ein SSH-Freigabe-Fenster offen bleibt und wofür es sie gibt
+- Ob die grüne Taste pulsiert, solange ein Freigabe-Fenster offen ist (braucht Firmware)
 - Wann der Kopplungsschlüssel in die eFuse kommt (endgültig, sechs Plätze)
 - Was nach Ablehnen mit Abbrechen beim Agent passiert

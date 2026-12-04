@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::approval::is_critical;
 use crate::assist::{
@@ -166,6 +166,43 @@ pub enum MacRequest {
     NewProject { slot: u8 },
     /// Frontmost window: add it to this project
     AddWindow { project: i64 },
+    /// `freigabe <minutes>m <targets>`: SSH without a touch per connection
+    /// for that long, after one YubiKey touch per target
+    OpenRelease { minutes: u8, targets: String },
+    /// `freigabe zu`
+    CloseRelease,
+}
+
+/// An open Freigabe-Fenster, from the status file of `freigabe`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Release {
+    pub label: String,
+    /// unix seconds
+    pub until: i64,
+}
+
+/// Where `freigabe` keeps its status, relative to the home folder. The file
+/// exists only while a window is open.
+pub const RELEASE_FILE: &str = ".config/stick/freigabe.json";
+
+/// Reads `{"until": 1764860000, "label": "GitHub, Pi"}`; anything else
+/// counts as closed.
+pub fn parse_release(text: &str) -> Option<Release> {
+    let v: Value = serde_json::from_str(text).ok()?;
+    let label = v["label"].as_str().filter(|l| !l.trim().is_empty())?.to_string();
+    Some(Release { label, until: v["until"].as_i64()? })
+}
+
+/// The `window` field for the footer: label and minutes left, rounded up so
+/// "1 min" is never shown for a window that is still almost a minute long.
+fn release_field(r: &Release, now: i64) -> Option<Value> {
+    let left = r.until - now;
+    if left <= 0 {
+        return None;
+    }
+    let label: String = format!("SSH {}", ascii(&r.label)).chars().take(24).collect();
+    let remaining = if left < 60 { "<1 min".to_string() } else { format!("{} min", (left + 59) / 60) };
+    Some(json!({"label": label, "remaining": remaining}))
 }
 
 /// What the window shows when the device asks for it.
@@ -233,6 +270,8 @@ pub struct Controller {
     pending_pair: Option<pairing::Key>,
     /// Accepted by the device, for the app to keep in the keychain
     new_key: Option<pairing::Key>,
+    /// Open Freigabe-Fenster, read by the app from `RELEASE_FILE`
+    release: Option<Release>,
 }
 
 impl Controller {
@@ -278,6 +317,7 @@ impl Controller {
             device_paired: false,
             pending_pair: None,
             new_key: None,
+            release: None,
             store,
         })
     }
@@ -391,6 +431,11 @@ impl Controller {
                     }
                 }
                 Effect::Assist(action) => self.mac.push(MacRequest::Assist(action)),
+                Effect::OpenRelease { minutes, targets } => {
+                    self.mac.push(MacRequest::OpenRelease { minutes, targets: targets.to_string() });
+                    self.notify("Stick beruehren (Mac)", now_ms);
+                }
+                Effect::CloseRelease => self.mac.push(MacRequest::CloseRelease),
                 Effect::FocusAgent(n) => {
                     if let Some(a) = &agents[n as usize - 1] {
                         self.mac.push(MacRequest::Focus { n, window: a.into() });
@@ -648,6 +693,9 @@ impl Controller {
             let keys = if ask.critical { "! Mac / X" } else { "OK? / X" };
             st["footer"] = json!(format!("{who}{}  {keys}", ask.text));
         }
+        if let Some(w) = self.release.as_ref().and_then(|r| release_field(r, now)) {
+            st["window"] = w;
+        }
         Ok(st.to_string())
     }
 
@@ -664,6 +712,11 @@ impl Controller {
     /// Once after a key asked for the window, with what it should show.
     pub fn take_window_request(&mut self) -> Option<WindowRequest> {
         self.window.take()
+    }
+
+    /// The app read the status file of `freigabe` (`None`: no file).
+    pub fn set_release(&mut self, release: Option<Release>) {
+        self.release = release;
     }
 
     /// A short message in the device footer, e.g. the result of a key.
@@ -1064,7 +1117,6 @@ impl Controller {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::Value;
 
     use super::*;
 
@@ -1587,6 +1639,33 @@ mod tests {
         let mut c = controller();
         assert!(!c.check_sleep(NOW, NOW + 4000).unwrap());
         assert!(c.overview(NOW).unwrap().slept.is_none());
+    }
+
+    #[test]
+    fn the_freigabe_runs_on_the_mac_and_shows_in_the_footer() {
+        let mut c = controller();
+        assert!(state(&c, NOW, 100).get("window").is_none(), "nothing open: footer stays empty");
+        c.on_line(r#"{"evt":"key","key":"confirm","press":"long"}"#, NOW, 0).unwrap();
+        c.on_line(r#"{"evt":"knob","delta":1}"#, NOW, 0).unwrap();
+        c.on_line(r#"{"evt":"key","key":"confirm","press":"short"}"#, NOW, 0).unwrap();
+        assert_eq!(c.take_mac_requests(), [MacRequest::OpenRelease { minutes: 30, targets: "github".into() }]);
+        c.on_line(r#"{"evt":"key","key":"confirm","press":"long"}"#, NOW, 0).unwrap();
+        c.on_line(r#"{"evt":"key","key":"cancel","press":"short"}"#, NOW, 0).unwrap();
+        assert_eq!(c.take_mac_requests(), [MacRequest::CloseRelease]);
+
+        // What `freigabe` wrote; minutes are rounded up, the label is cut
+        let r = parse_release(&format!(r#"{{"until": {}, "label": "GitHub, Pi"}}"#, NOW + 11 * 60 + 5)).unwrap();
+        c.set_release(Some(r));
+        let st = state(&c, NOW, 100);
+        assert_eq!(st["window"], json!({"label": "SSH GitHub, Pi", "remaining": "12 min"}));
+        c.set_release(Some(Release { label: "GitHub, Pi, KI-Server, WeddingKids".into(), until: NOW + 30 }));
+        let st = state(&c, NOW, 100);
+        assert_eq!(st["window"]["label"].as_str().unwrap().len(), 24);
+        assert_eq!(st["window"]["remaining"], "<1 min");
+        // over: empty again, also for a file that is broken or left behind
+        assert!(state(&c, NOW + 31, 100).get("window").is_none());
+        assert_eq!(parse_release("kaputt"), None);
+        assert_eq!(parse_release(r#"{"until": 5, "label": ""}"#), None);
     }
 
     #[test]
