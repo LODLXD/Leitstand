@@ -899,6 +899,8 @@ impl Controller {
                         self.device_paired = true;
                         self.pending_pair = None;
                         self.new_key = Some(key);
+                        // Newer than whatever the keychain may still give out
+                        self.key_loading = false;
                         self.ok_beep("Gekoppelt", now_ms);
                     }
                 }
@@ -1752,9 +1754,29 @@ mod tests {
         let mut c = controller();
         c.begin_key_load();
         c.on_line(r#"{"evt":"hello","fw":"0.8.0","proto":3,"paired":false}"#, NOW, 0).unwrap();
+        let nonce = nonce_of(&c.take_device_lines());
         c.start_pairing().unwrap();
+        // The keychain answers while the device still waits for both keys
         c.key_loaded(Some([1; 32]));
         assert!(!c.overview(NOW).unwrap().pairing.paired, "the old key must not replace the pairing");
+
+        // Or only after the device confirmed: the new key stays, waiting ends
+        let mut c = controller();
+        c.begin_key_load();
+        c.on_line(r#"{"evt":"hello","fw":"0.8.0","proto":3,"paired":false}"#, NOW, 0).unwrap();
+        let nonce2 = nonce_of(&c.take_device_lines());
+        assert_ne!(nonce, nonce2);
+        c.start_pairing().unwrap();
+        let lines = c.take_device_lines();
+        let key_hex = serde_json::from_str::<Value>(&lines[0]).unwrap()["key"].as_str().unwrap().to_string();
+        let key: pairing::Key = pairing::from_hex(&key_hex).unwrap();
+        c.on_line(&signed(&key, &nonce2, r#"{"evt":"paired"}"#, 1), NOW, 0).unwrap();
+        let p = c.overview(NOW).unwrap().pairing;
+        assert!(p.paired && !p.loading, "paired, no longer waiting for the keychain");
+        c.key_loaded(Some([1; 32]));
+        let confirm = signed(&key, &nonce2, r#"{"evt":"key","key":"confirm","press":"short"}"#, 2);
+        c.on_line(&confirm, NOW, 0).unwrap();
+        assert_ne!(state(&c, NOW, 100)["footer"], "Ungueltige Taste ignoriert", "still the new key");
     }
 
     #[test]

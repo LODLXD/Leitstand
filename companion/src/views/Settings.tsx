@@ -143,10 +143,11 @@ function Pairing({ data, run }: { data: Overview; run: Run }) {
   const { paired, device_paired, code, loading } = data.pairing;
   const connected = data.device !== null;
   let status: string;
-  if (loading)
+  // A running pairing comes first: its code is what the user compares now
+  if (code) status = "Wartet auf das Gerät.";
+  else if (loading)
     status =
       "Wartet auf den Schlüsselbund. Nach einem Update fragt macOS, ob Leitstand den Schlüssel lesen darf: mit dem Mac-Passwort erlauben. Bis dahin gibt das Gerät nichts frei.";
-  else if (code) status = "Wartet auf das Gerät.";
   else if (paired && device_paired) status = "Gekoppelt. Das Gerät signiert jeden Tastendruck.";
   else if (paired && connected) status = "Dieser Mac ist gekoppelt, das Gerät nicht mehr. Bitte neu koppeln.";
   else if (paired) status = "Gekoppelt.";
