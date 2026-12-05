@@ -116,8 +116,9 @@ const handlers: Record<string, (a: Args) => unknown> = {
   data_folder: () => "/Users/demo/Library/Application Support/io.github.lodlxd.leitstand",
   // A short excerpt; the app itself shows the full changelogs
   versions: () => ({
-    app: "0.5.0",
+    app: "0.6.0",
     app_log: [
+      { version: "0.6.0", date: "2026-12-05", sections: [{ title: "Hinzugefügt", items: ["Versionsverlauf in den Einstellungen: installierte App-Version, Firmware des Geräts und beide Changelogs"] }] },
       { version: "0.5.0", date: "2026-12-04", sections: [{ title: "Hinzugefügt", items: ["SSH-Freigabe vom Gerät: lang Bestätigen öffnet die Ansicht `Freigabe SSH`"] }] },
       { version: "0.4.0", date: "2026-12-02", sections: [{ title: "Hinzugefügt", items: ["Kopplung mit dem Gerät, Schlüssel im Schlüsselbund von macOS"] }] },
     ],
