@@ -18,7 +18,7 @@ Ein Meilenstein nach dem anderen. Jeder endet mit einem Commit und einem Häkche
 ## Danach
 
 - [ ] Mac-App mit Tauri (`companion/`), Plan und Meilensteine C1 bis C7 in [COMPANION.md](COMPANION.md)
-  - C1 und C2 fertig (26.11.): Timer am Rad, Projekte, Tasten, Kalender, Ruhezustand. **Offen:** C3 bis C7, vor allem die Agents (C4)
+  - C1 und C2 fertig (26.11.): Timer am Rad, Projekte, Tasten, Kalender, Ruhezustand. Seitdem große Teile von C4 (Agents, VS Code) und C7 (Kopplung, SSH-Freigabe), Stand in COMPANION.md. **Offen:** Leerlauf (C3), Verlauf der Agents, Export, OpenProject, schwere Freigaben mit YubiKey
 - [x] Kopplung mit dem Mac und signierte Tastendrücke: Firmware 0.8.0, Protokoll 3, Mac-App 0.4.0 (02.12.). **Offen:** YubiKey für die schweren Freigaben, Schlüssel in die eFuse
 - [x] Neues Tastenlayout (4 Agents, 6 belegbar, 4 unten): Protokoll 2 und Firmware 0.3.0. Am Gerät verdrahtet und geprüft (26.11.)
 - [ ] Gehäuse und Verdrahtungsplan

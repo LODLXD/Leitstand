@@ -22,6 +22,8 @@ Alle wichtigen Änderungen an der Firmware. Format nach [Keep a Changelog](https
 
 ## [0.6.0] - 2026-11-29
 
+Kam zusammen mit 0.7.0 in einem PR nach `main` und hat darum keinen eigenen Tag und kein eigenes Release. Enthalten ist sie in [v0.7.0](https://github.com/LODLXD/Leitstand/releases/tag/v0.7.0).
+
 ### Geändert
 
 - **LED-Reihenfolge wie verdrahtet:** Die Kette läuft in Schlangenlinie unter den Tasten (A1 A2 P1 P2 P3 P6 P5 P4 A4 A3, dann Bestätigen, Pausieren, Abbrechen, Modell). Eine Tabelle in `config.h` ordnet jede Taste ihrem Platz zu, der Ring kommt ans Ende (14 bis 25). Am Gerät mit allen 14 Tasten geprüft
