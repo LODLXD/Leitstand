@@ -15,6 +15,7 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use leitstand_core::assist::{REVIEW_TAB, tab_label};
+use leitstand_core::changelog::Versions;
 use leitstand_core::colors::Colors;
 use leitstand_core::controller::{
     Calendar, Controller, DeviceSettings, MacRequest, Overview, ProjectDetail, RELEASE_FILE, Release, WindowRef,
@@ -299,6 +300,13 @@ fn set_device_settings(state: State<Shared>, settings: DeviceSettings) -> Res<()
 #[tauri::command]
 fn data_folder(app: AppHandle) -> Res<String> {
     app.path().app_data_dir().map(|p| p.display().to_string()).map_err(err)
+}
+
+/// Both changelogs are built into the app, so the settings show what this
+/// build contains without reading files.
+#[tauri::command]
+fn versions() -> Versions {
+    Versions::new(env!("CARGO_PKG_VERSION"), include_str!("../../CHANGELOG.md"), include_str!("../../../CHANGELOG.md"))
 }
 
 // --- device link ---
@@ -777,6 +785,7 @@ fn main() {
             device_settings,
             set_device_settings,
             data_folder,
+            versions,
         ])
         .run(tauri::generate_context!())
         .expect("Leitstand konnte nicht starten");

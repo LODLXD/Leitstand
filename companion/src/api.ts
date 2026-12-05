@@ -49,6 +49,11 @@ export type Calendar = { projects: Project[]; entries: Entry[] };
 
 export type DeviceSettings = { display: number; leds: number; sound: boolean };
 
+/** One version from a changelog, newest first (core/src/changelog.rs). */
+export type Version = { version: string; date: string; sections: { title: string; items: string[] }[] };
+/** Running app version and the changelogs built into it. */
+export type Versions = { app: string; app_log: Version[]; firmware_log: Version[] };
+
 // Errors from the Rust side arrive as plain strings, already in German
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   try {
@@ -91,6 +96,7 @@ export const api = {
   deviceSettings: () => call<DeviceSettings>("device_settings"),
   setDeviceSettings: (settings: DeviceSettings) => call<void>("set_device_settings", { settings }),
   dataFolder: () => call<string>("data_folder"),
+  versions: () => call<Versions>("versions"),
 };
 
 const pad = (n: number) => String(n).padStart(2, "0");

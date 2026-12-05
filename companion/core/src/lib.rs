@@ -4,6 +4,7 @@
 
 pub mod approval;
 pub mod assist;
+pub mod changelog;
 pub mod claude_hooks;
 pub mod colors;
 pub mod controller;

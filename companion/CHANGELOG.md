@@ -1,0 +1,68 @@
+# Changelog
+
+Alle wichtigen Änderungen an der Mac-App. Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [SemVer](https://semver.org/lang/de/). Die Änderungen an der Firmware stehen in [../CHANGELOG.md](../CHANGELOG.md). Die App zeigt beide unter Einstellungen, Versionen.
+
+## [Unveröffentlicht]
+
+### Hinzugefügt
+
+- Versionsverlauf in den Einstellungen: installierte App-Version, Firmware des angeschlossenen Geräts und die Changelogs von App und Firmware
+- Das Log `leitstand.log` hält fest, wann das Gerät verbunden und getrennt wird, mit Grund
+
+### Behoben
+
+- Nach dem Ruhezustand verbindet sich die App neu mit dem Gerät. Vorher blieb die Verbindung manchmal offen, aber stumm, und die Tasten taten nichts bis zum Neustart der App. Die App öffnet die Verbindung jetzt auch neu, wenn das Gerät nach 3 s nicht grüßt oder der USB-Anschluss verschwindet
+
+## [0.5.0] - 2026-12-04
+
+### Hinzugefügt
+
+- SSH-Freigabe vom Gerät: lang Bestätigen öffnet die Ansicht `Freigabe SSH`, das Rad wählt 15 oder 30 Minuten für GitHub oder GitHub und Pi, Bestätigen startet `freigabe` auf dem Mac, der YubiKey bestätigt jedes Ziel
+- Die Fußzeile zeigt eine offene Freigabe mit Ziel und Restzeit, auch wenn sie im Terminal geöffnet wurde
+
+## [0.4.0] - 2026-12-02
+
+### Hinzugefügt
+
+- Kopplung mit dem Gerät: Schlüssel im Schlüsselbund von macOS, Abschnitt Kopplung in den Einstellungen
+- Mit Schlüssel zählen nur gültig signierte Tasten mit steigendem Zähler, alles andere wird ignoriert
+
+### Geändert
+
+- Ein gekoppeltes Gerät gibt alltägliche Arbeit im Projekt frei (lesen, bearbeiten, Commits, Tests, Builds). Push, Merges, sudo, ssh, Dateien außerhalb des Projekts, versteckte Pfade, Agent-Regeln, MCP und Web bleiben am Mac
+
+## [0.3.0] - 2026-12-02
+
+### Hinzugefügt
+
+- VS-Code-Erweiterung: Agent-Tasten wählen Tabs von Claude und Gemini, Bestätigen und Abbrechen wirken im Fenster
+- Hooks für Claude Code melden den Zustand der Agents und warten auf Freigaben am Gerät
+- Projektnamen aus dem Project Manager von VS Code, A4 startet die Prüfung mit Gemini
+
+### Behoben
+
+- Freigaben am Gerät nur nach Positivliste, kritische Werkzeuge unabhängig von Groß- und Kleinschreibung erkannt
+
+## [0.2.0] - 2026-11-30
+
+### Hinzugefügt
+
+- P1 bis P6 sind Projekte: Drücken wechselt das Projekt, holt seine Fenster und Agents nach vorn und zeigt seine Seite in der App
+- Lang drücken auf P1 bis P6 bindet das vordere Fenster einer beliebigen App, auf einer belegten Taste bietet das Display Fenster hinzufügen, Projekt beenden sowie beenden und Programme schließen an
+- A1 bis A4 gehören zum Projekt: lang drücken bindet oder löst das vordere Fenster, kurz drücken holt es zurück, auch von anderen Schreibtischen und als Tab in VS Code
+- Die Modell-Taste öffnet ein neues VS-Code-Fenster im Projektordner, lang zeigt sie die Modell-Liste
+- Ansicht Tasten für die Farben von Agents und unteren Tasten
+- `scripts/install-local.sh` signiert mit einem lokalen Zertifikat, damit die Freigabe für Bedienungshilfen Updates übersteht
+
+### Entfernt
+
+- Aktionstasten mit Vorlagen
+
+## [0.1.0] - 2026-11-25
+
+### Hinzugefügt
+
+- Menüleisten-App mit Verbindung zum Gerät über USB und Neuverbinden, Timer in der Menüleiste
+- Projekte anlegen, umbenennen, einfärben, starten, archivieren und wiederherstellen, mit Projektordnern
+- Ansichten Heute, Kalender, Statistik, Projekte und Einstellungen, Zeiteinträge nachträglich bearbeiten
+- Arbeitstag bis 4 Uhr morgens, Pause im Ruhezustand

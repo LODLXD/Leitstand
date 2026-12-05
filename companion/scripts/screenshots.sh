@@ -21,9 +21,9 @@ for _ in $(seq 1 50); do
   sleep 0.2
 done
 
-shot() { # name, url suffix, extra chrome flags
+shot() { # name, url suffix, extra chrome flags, window size
   "$chrome" --headless=new --disable-gpu --hide-scrollbars --force-device-scale-factor=2 \
-    --window-size=1100,760 --virtual-time-budget=4000 ${3:-} \
+    --window-size="${4:-1100,760}" --virtual-time-budget=4000 ${3:-} \
     --screenshot="$out/$1.png" "http://127.0.0.1:$port/?demo$2" >/dev/null 2>&1
   echo "$out/$1.png"
 }
@@ -36,4 +36,6 @@ shot app-statistik "#stats" "$dark"
 shot app-projekte "#projects" "$dark"
 shot app-tasten "#keys" "$dark"
 shot app-einstellungen "#settings" "$dark"
+# Tall enough to reach the Versionen section at the end of the settings
+shot app-versionen "#settings" "$dark" 1100,1000
 shot app-heute-hell "#today" "--blink-settings=preferredColorScheme=1"
