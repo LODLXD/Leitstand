@@ -92,7 +92,7 @@ function overview() {
     states: ["working", "needs_me", null, null],
     colors,
     approvals: true,
-    pairing: { paired: true, device_paired: true, code: null },
+    pairing: { paired: true, device_paired: true, code: null, loading: false },
   };
 }
 

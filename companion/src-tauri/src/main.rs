@@ -702,8 +702,18 @@ fn main() {
             let _ = LOG.set(dir.join("leitstand.log"));
             let store = Store::open(&dir.join("leitstand.sqlite")).map_err(|e| e.to_string())?;
             let mut controller = Controller::new(store).map_err(|e| e.to_string())?;
-            controller.set_pair_key(keychain::load());
+            // After an update macOS asks before it gives out the key (the
+            // keychain binds it to one build without an Apple team ID). Do
+            // not wait for that: the device connects at once and counts as
+            // unpaired until the key is there (docs/DECISIONS.md, 5.12.2026).
+            controller.begin_key_load();
             let shared = Shared { controller: Arc::new(Mutex::new(controller)), started: Instant::now() };
+            let key_shared = shared.clone();
+            thread::spawn(move || {
+                let key = keychain::load();
+                log(if key.is_some() { "pairing key loaded" } else { "no pairing key in the keychain" });
+                key_shared.lock().key_loaded(key);
+            });
             app.manage(shared.clone());
             if let Err(e) = bridge().start(shared.clone()) {
                 log(&format!("bridge: {e}"));

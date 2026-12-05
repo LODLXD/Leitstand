@@ -2,6 +2,16 @@
 
 Kurz und datiert. Neue Einträge oben. Wer eine Entscheidung ändert, schreibt einen neuen Eintrag und verweist auf den alten.
 
+## 2026-12-05: Die App wartet beim Start nicht auf den Schlüsselbund
+
+Ergänzt „Kopplung, signierte Tastendrücke“ (2026-12-02). Noch mit Noah abzustimmen.
+
+- **Warum:** macOS bindet den Schlüsselbund-Eintrag zusätzlich an genau einen Build der App (Partition `cdhash:…`). Ohne Team-ID von Apple gibt es keine stabile Partition, darum fragt macOS nach **jedem Update** mit dem Mac-Passwort, auch nach „Immer erlauben“. Bisher hat die App beim Start auf diesen Dialog gewartet und sich so lange nicht mit dem Gerät verbunden. Das sah aus, als sei der Leitstand kaputt.
+- **Jetzt:** Die App liest den Schlüssel im Hintergrund und verbindet sofort. Bis er da ist, gilt das Gerät als **ungekoppelt**: Tasten und Drehrad werden ungeprüft angenommen, Freigaben für Claude Code gehen nicht, Ablehnen schon. Am Display steht „Schluesselbund am Mac erlauben“, in den Einstellungen ein Hinweis. Sobald der Schlüssel da ist, prüft der Mac die Signaturen auch für die laufende Verbindung.
+- **Preis:** In dieser Zeit könnte ein fremdes Gerät an USB Projekte wechseln, Timer stoppen oder Fenster öffnen, aber nichts freigeben. Wie vor der Kopplung.
+- **Vorrang:** Koppeln oder Entkoppeln in der Wartezeit gewinnt, ein später gelieferter alter Schlüssel wird verworfen.
+- **Später:** Mit einem Apple-Entwicklerkonto (Team-ID) bleibt die Freigabe über Updates erhalten, dann fragt macOS nur noch einmal.
+
 ## 2026-12-02: Kopplung, signierte Tastendrücke, Freigaben am Gerät
 
 Mit Noah abgesprochen. Ersetzt „Die Firmware speichert keine Schlüssel und keine Geheimnisse“ (SECURITY.md, FIRMWARE.md).

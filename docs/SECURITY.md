@@ -21,6 +21,7 @@ Tastendrücke kommen über USB, und jedes Gerät an der Leitung könnte sich als
 - **Signieren:** Bei jeder Verbindung schickt der Mac eine neue Zufallszahl (`session`, 16 Byte). Das Gerät hängt an jedes Event einen Zähler und eine Signatur: HMAC-SHA256 mit dem Schlüssel über die Zufallszahl und die Zeile bis zum Zähler, gekürzt auf 16 Byte (PROTOCOL.md).
 - **Prüfen:** Hat der Mac einen Schlüssel, nimmt er **nur noch gültig signierte Events** an, mit steigendem Zähler. Unsignierte, falsch signierte und wiederholte Events (auch Drehrad und Projekttasten) ignoriert er und zeigt „Ungueltige Taste ignoriert“. Eine aufgezeichnete Zeile ist mit der nächsten Verbindung wertlos.
 - **Ohne Kopplung** werden Events ungeprüft angenommen wie bisher, aber das Gerät gibt **nichts** frei.
+- **Beim Start der App** gilt das auch, bis der Schlüssel aus dem Schlüsselbund gelesen ist. Nach einem Update fragt macOS dafür erst nach dem Mac-Passwort, die App wartet darauf nicht (DECISIONS.md, 2026-12-05).
 - **Grenzen:** Ein fremdes Gerät kann die Verbindung stören (eigenes `hello`, dann sind die Tasten des echten Geräts ungültig), aber nichts auslösen. Wer den Schlüssel aus dem Flash des ESP ausliest (Gerät in der Hand) oder Schadsoftware auf dem Mac hat, kann signieren. Gegen Letzteres hilft auch der Dialog von VS Code nicht.
 
 ## Freigaben für Claude Code
