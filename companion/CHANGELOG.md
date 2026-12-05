@@ -2,7 +2,7 @@
 
 Alle wichtigen Änderungen an der Mac-App. Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [SemVer](https://semver.org/lang/de/). Die Änderungen an der Firmware stehen in [../CHANGELOG.md](../CHANGELOG.md). Die App zeigt beide unter Einstellungen, Versionen.
 
-## [Unveröffentlicht]
+## [0.6.0] - 2026-12-05
 
 ### Hinzugefügt
 

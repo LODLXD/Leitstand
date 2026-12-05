@@ -18,10 +18,10 @@ Der Leitstand ist ein Bedienpult für den Schreibtisch, gebaut von Aaron und Noa
 |---|---|---|
 | ![Projektliste: SQL Datenbank angewählt, Kliqtape Branding läuft weiter](docs/screenshots/ansicht-preview.png) | ![Wochenübersicht mit Balken pro Projekt](docs/screenshots/ansicht-overview.png) | ![Kritische Freigabe mit lila Rahmen: git push origin main](docs/screenshots/ansicht-critical.png) |
 
-<sub>Vorschau aus der Firmware mit erfundenen Beispieldaten (`tools/preview.sh`), Schrift angenähert. Firmware 0.8.0, Mac-App 0.5.0.</sub>
+<sub>Vorschau aus der Firmware mit erfundenen Beispieldaten (`tools/preview.sh`), Schrift angenähert. Firmware 0.8.0, Mac-App 0.6.0.</sub>
 
 > [!NOTE]
-> **Stand Dezember 2026 (Firmware 0.8.0, Mac-App 0.5.0):** Display, Drehrad, alle 14 Tasten und ihre LEDs laufen am echten Gerät. Die Mac-App erfasst Zeiten, steuert Projekte und Agents, zeigt Anfragen von Claude Code am Gerät an und ist mit ihm gekoppelt. Noch nicht angeschlossen sind der LED-Ring und der Piepser, ein Gehäuse fehlt. Siehe [Roadmap](docs/ROADMAP.md).
+> **Stand Dezember 2026 (Firmware 0.8.0, Mac-App 0.6.0):** Display, Drehrad, alle 14 Tasten und ihre LEDs laufen am echten Gerät. Die Mac-App erfasst Zeiten, steuert Projekte und Agents, zeigt Anfragen von Claude Code am Gerät an und ist mit ihm gekoppelt. Noch nicht angeschlossen sind der LED-Ring und der Piepser, ein Gehäuse fehlt. Siehe [Roadmap](docs/ROADMAP.md).
 
 ## Inhalt
 
@@ -65,7 +65,7 @@ Das ganze Protokoll steht in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 |---|---|---|
 | ![Monat mit Stunden pro Tag, darunter der Tag als Zeitstrahl](docs/screenshots/app-kalender.png) | ![Anteile der Projekte als Ring und Rangliste, darunter der Verlauf pro Tag](docs/screenshots/app-statistik.png) | ![Die 14 Tasten wie am Gerät: Agents mit ihren Fenstern, Projekte auf P1 bis P6, Farben der unteren Tasten](docs/screenshots/app-tasten.png) |
 
-<sub>Screenshots mit erfundenen Demo-Daten (`companion/scripts/screenshots.sh`). Mac-App 0.5.0, gebaut wird sie lokal, eine fertige App zum Herunterladen gibt es noch nicht.</sub>
+<sub>Screenshots mit erfundenen Demo-Daten (`companion/scripts/screenshots.sh`). Mac-App 0.6.0, gebaut wird sie lokal, eine fertige App zum Herunterladen gibt es noch nicht.</sub>
 
 - **Zeiterfassung wie mit einem Buzzer:** Drehrad wählt das Projekt, Drücken startet und stoppt. Gerät, Fenster und Menüleiste zeigen dieselbe Zeit.
 - **Kalender** mit Monatsübersicht und Zeitstrahl von 0 bis 24 Uhr, Einträge nachtragen und korrigieren.
@@ -184,7 +184,7 @@ scripts/screenshots.sh           # Screenshots mit Demo-Daten
 
 **Firmware:** Die Version steht in `firmware/src/version.h` und oben in [CHANGELOG.md](CHANGELOG.md), beide gleich (die CI prüft das). Nach einem Merge auf `main` und grüner CI legt [release.yml](.github/workflows/release.yml) Tag und GitHub Release an, nie von Hand. Jeder CI-Lauf legt die fertige `firmware.bin` 14 Tage als Artefakt ab.
 
-**Mac-App:** eigene Version (`companion/`, derzeit 0.5.0) mit eigenem [Changelog](companion/CHANGELOG.md). Sie bekommt noch keine Tags und Releases.
+**Mac-App:** eigene Version (`companion/`, derzeit 0.6.0) mit eigenem [Changelog](companion/CHANGELOG.md). Sie bekommt noch keine Tags und Releases.
 
 | Firmware | Datum | Inhalt |
 |---|---|---|
