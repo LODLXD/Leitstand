@@ -9,6 +9,10 @@ Alle wichtigen Änderungen an der Mac-App. Format nach [Keep a Changelog](https:
 - Versionsverlauf in den Einstellungen: installierte App-Version, Firmware des angeschlossenen Geräts und die Changelogs von App und Firmware
 - Das Log `leitstand.log` hält fest, wann das Gerät verbunden und getrennt wird, mit Grund
 
+### Geändert
+
+- Die App wartet beim Start nicht mehr auf den Schlüsselbund. Nach einem Update fragt macOS nach dem Mac-Passwort, bis dahin verband sich die App nicht mit dem Gerät. Jetzt verbindet sie sofort, das Gerät gilt bis zur Freigabe als ungekoppelt und gibt nichts frei. Display und Einstellungen sagen, was zu tun ist
+
 ### Behoben
 
 - Nach dem Ruhezustand verbindet sich die App neu mit dem Gerät. Vorher blieb die Verbindung manchmal offen, aber stumm, und die Tasten taten nichts bis zum Neustart der App. Die App öffnet die Verbindung jetzt auch neu, wenn das Gerät nach 3 s nicht grüßt oder der USB-Anschluss verschwindet

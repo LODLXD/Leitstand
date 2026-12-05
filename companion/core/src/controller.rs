@@ -62,6 +62,9 @@ pub struct Pairing {
     pub device_paired: bool,
     /// The six digits while a pairing request waits on the device
     pub code: Option<String>,
+    /// The key is still being read from the keychain, which may wait for
+    /// the user to allow it after an update of the app
+    pub loading: bool,
 }
 
 /// The Mac slept while a timer ran. The entry ended when it fell asleep.
@@ -270,6 +273,8 @@ pub struct Controller {
     pending_pair: Option<pairing::Key>,
     /// Accepted by the device, for the app to keep in the keychain
     new_key: Option<pairing::Key>,
+    /// The app is still reading the key from the keychain
+    key_loading: bool,
     /// Open Freigabe-Fenster, read by the app from `RELEASE_FILE`
     release: Option<Release>,
 }
@@ -317,6 +322,7 @@ impl Controller {
             device_paired: false,
             pending_pair: None,
             new_key: None,
+            key_loading: false,
             release: None,
             store,
         })
@@ -879,6 +885,8 @@ impl Controller {
                 self.device_lines.push(json!({"cmd": "session", "nonce": pairing::to_hex(&nonce)}).to_string());
                 if self.pair_key.is_some() && !self.device_paired {
                     self.notify("Leitstand nicht gekoppelt: in der App koppeln", now_ms);
+                } else if self.key_loading && self.device_paired {
+                    self.notify("Schluesselbund am Mac erlauben", now_ms);
                 }
                 true
             }
@@ -909,6 +917,9 @@ impl Controller {
 
     /// The key from the keychain at start, or `None` after unpairing.
     pub fn set_pair_key(&mut self, key: Option<pairing::Key>) {
+        // Unpairing or a failed pairing decides: a key the keychain gives
+        // out later must not come back
+        self.key_loading = false;
         self.pair_key = key;
         self.verifier = match (key, self.nonce) {
             (Some(k), Some(n)) => Some(Verifier::new(k, &n)),
@@ -916,6 +927,23 @@ impl Controller {
         };
         // Waiting requests were decided under the old rules
         self.asks.iter_mut().for_each(|a| a.critical = true);
+    }
+
+    /// The app starts reading the key from the keychain. macOS may ask the
+    /// user first (after every update without an Apple team ID), so the app
+    /// does not wait: until the key is there, the device counts as unpaired
+    /// and approves nothing (docs/DECISIONS.md, 5.12.2026).
+    pub fn begin_key_load(&mut self) {
+        self.key_loading = true;
+    }
+
+    /// The key from the keychain, once macOS gave it out. A pairing started
+    /// in the meantime wins: its key is newer.
+    pub fn key_loaded(&mut self, key: Option<pairing::Key>) {
+        let waiting = std::mem::replace(&mut self.key_loading, false);
+        if waiting && self.pair_key.is_none() && self.pending_pair.is_none() && self.new_key.is_none() {
+            self.set_pair_key(key);
+        }
     }
 
     /// Offers a new key to the connected device. It only takes it once both
@@ -941,6 +969,7 @@ impl Controller {
             paired: self.pair_key.is_some(),
             device_paired: self.device_paired,
             code: self.pending_pair.as_ref().map(pairing::code),
+            loading: self.key_loading,
         }
     }
 
@@ -1686,6 +1715,55 @@ mod tests {
         assert_eq!(c.archived_projects().unwrap().len(), 1);
         c.restore_project(id).unwrap();
         assert!(c.archived_projects().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_key_from_the_keychain_after_hello_still_signs_this_connection() {
+        let mut c = controller();
+        let key: pairing::Key = [7; 32];
+        c.begin_key_load();
+        c.on_line(r#"{"evt":"hello","fw":"0.8.0","proto":3,"paired":true}"#, NOW, 0).unwrap();
+        let nonce = nonce_of(&c.take_device_lines());
+        assert_eq!(state(&c, NOW, 100)["footer"], "Schluesselbund am Mac erlauben");
+        assert!(c.overview(NOW).unwrap().pairing.loading);
+
+        // Meanwhile the device counts as unpaired: it approves nothing
+        let dir = "/Users/x/Developer/leitstand";
+        let ask = json!({"hook_event_name":"PermissionRequest","session_id":"s1","cwd":dir,
+                         "tool_name":"Bash","tool_input":{"command":"npm test"}});
+        let confirm = |ctr| signed(&key, &nonce, r#"{"evt":"key","key":"confirm","press":"short"}"#, ctr);
+        let id = hook(&mut c, ask.clone(), None, 0).unwrap();
+        c.on_line(&confirm(1), NOW, 0).unwrap();
+        assert_eq!(c.answer_for(id), None);
+        // Denying works unpaired too
+        c.on_line(&signed(&key, &nonce, r#"{"evt":"key","key":"cancel","press":"short"}"#, 2), NOW, 0).unwrap();
+        assert_eq!(c.answer_for(id), Some(false));
+
+        // The user allowed the keychain: later presses are checked and count
+        c.key_loaded(Some(key));
+        assert!(!c.overview(NOW).unwrap().pairing.loading);
+        let id = hook(&mut c, ask, None, 0).unwrap();
+        c.on_line(&confirm(3), NOW, 0).unwrap();
+        assert_eq!(c.answer_for(id), Some(true));
+    }
+
+    #[test]
+    fn a_pairing_while_the_keychain_waits_keeps_the_new_key() {
+        let mut c = controller();
+        c.begin_key_load();
+        c.on_line(r#"{"evt":"hello","fw":"0.8.0","proto":3,"paired":false}"#, NOW, 0).unwrap();
+        c.start_pairing().unwrap();
+        c.key_loaded(Some([1; 32]));
+        assert!(!c.overview(NOW).unwrap().pairing.paired, "the old key must not replace the pairing");
+    }
+
+    #[test]
+    fn unpairing_while_the_keychain_waits_stays_unpaired() {
+        let mut c = controller();
+        c.begin_key_load();
+        c.set_pair_key(None);
+        c.key_loaded(Some([1; 32]));
+        assert!(!c.overview(NOW).unwrap().pairing.paired);
     }
 
     #[test]

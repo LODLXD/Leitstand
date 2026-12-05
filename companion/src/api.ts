@@ -31,6 +31,8 @@ export type Pairing = {
   device_paired: boolean;
   /** Six digits while the device waits for Bestätigen + Abbrechen */
   code: string | null;
+  /** The key is still being read from the keychain (macOS may ask first) */
+  loading: boolean;
 };
 
 export type AgentState = "working" | "done" | "needs_me";
