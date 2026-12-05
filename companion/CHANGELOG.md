@@ -36,12 +36,19 @@ Alle wichtigen Änderungen an der Mac-App. Format nach [Keep a Changelog](https:
 ### Hinzugefügt
 
 - VS-Code-Erweiterung: Agent-Tasten wählen Tabs von Claude und Gemini, Bestätigen und Abbrechen wirken im Fenster
-- Hooks für Claude Code melden den Zustand der Agents und warten auf Freigaben am Gerät
-- Projektnamen aus dem Project Manager von VS Code, A4 startet die Prüfung mit Gemini
+- Hooks für Claude Code melden den Zustand der Agents und zeigen Freigabe-Anfragen am Gerät
+- Lang drücken auf eine freie Projekttaste übernimmt Name, Ordner und Farbe aus dem Project Manager von VS Code
+- A4 startet die Prüfung mit Gemini in Antigravity
+- Archivierte Projekte lassen sich endgültig löschen
 
-### Behoben
+### Geändert
 
-- Freigaben am Gerät nur nach Positivliste, kritische Werkzeuge unabhängig von Groß- und Kleinschreibung erkannt
+- Die Modell-Taste öffnet kurz einen Chat mit Claude, lang ein leeres VS-Code-Fenster. Die Modell-Liste ist weg
+- Agents heißen wie ihr Chat-Tab statt wie der Ordner
+
+### Sicherheit
+
+- Das Gerät gibt nichts frei, es kann Anfragen nur ablehnen. Freigeben geht nur im Dialog von Claude Code am Mac, weil unsignierte Tastendrücke über USB gefälscht werden können
 
 ## [0.2.0] - 2026-11-30
 
