@@ -78,10 +78,12 @@ Leitstand.app (Tauri)
 - [ ] **C3: Leerlauf.** Nach 10 Minuten ohne Eingabe am Mac fragt die App beim Zurückkommen, ob die Zeit zählt
   - Schon da: Schläft der Mac, endet der Eintrag beim Einschlafen, und die App fragt nach dem Aufwachen (weiter, Pause mitzählen, gestoppt lassen). **Offen:** Leerlauf ohne Ruhezustand
 - [ ] **C4: Agents.** Claude-Code-Hooks, Agent-Tasten, Verlauf, `insights`
+  - Schon da (02.12.): Hooks melden die Zustände, Agent-Tasten je Projekt, VS-Code-Erweiterung für Tabs, Anfragen von Claude Code am Gerät. **Offen:** Verlauf, `insights`
 - [ ] **C5: Auswertung und Export**
   - Statistik fertig (26.11.): Woche, Monat, Jahr, gesamt, eigener Zeitraum; Ring, Rangliste, Verlauf; Gesamtzeit pro Projekt. **Offen:** Export als CSV
 - [ ] **C6: OpenProject.** Projekte übernehmen, Zeiten als Zeitbuchung zurückschreiben ([API v3, Time entries](https://www.openproject.org/docs/api/endpoints/time_entries))
 - [ ] **C7: Kritische Freigaben.** Sicherheitsschlüssel, `critical`, SSH-Fenster
+  - Schon da: Kopplung und signierte Tastendrücke (App 0.4.0), Freigaben fürs Alltägliche am Gerät, SSH-Freigabe-Fenster mit YubiKey (App 0.5.0). **Offen:** schwere Aktionen mit Gerät und YubiKey freigeben
 
 Bewusst nicht: eigenes Konto oder eigene Cloud, Diagramme vor einer zuverlässigen Erfassung.
 
