@@ -248,3 +248,8 @@ span.block { display: block; }
 .history-labels { display: grid; gap: 2px; font-size: 10px; color: var(--muted); text-align: center; }
 .history-labels span { overflow: hidden; white-space: nowrap; }
 #project-key { max-width: 220px; }
+.versions { margin-top: 12px; }
+.versions h3 { margin: 8px 0 2px; }
+.versions ul { margin: 0 0 8px; padding-left: 20px; }
+.versions li { margin: 2px 0; }
+.versions code { font-size: 0.95em; padding: 0 4px; background: var(--hi); border-radius: 4px; }

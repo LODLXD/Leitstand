@@ -6,7 +6,7 @@
 
 | Kalender | Statistik | Projekte | Einstellungen |
 |---|---|---|---|
-| ![Monatsansicht mit Stunden und Projektfarben pro Tag, darunter der Tag als Zeitstrahl von 0 bis 24 Uhr](screenshots/app-kalender.png) | ![Anteile pro Projekt als Ring und Rangliste, Verlauf pro Tag](screenshots/app-statistik.png) | ![Projekt bearbeiten: Name, Farbe, Taste am Leitstand, Ordner und Fenster](screenshots/app-projekte.png) | ![Helligkeit von Display und LEDs, Töne, Modell, Datenordner](screenshots/app-einstellungen.png) |
+| ![Monatsansicht mit Stunden und Projektfarben pro Tag, darunter der Tag als Zeitstrahl von 0 bis 24 Uhr](screenshots/app-kalender.png) | ![Anteile pro Projekt als Ring und Rangliste, Verlauf pro Tag](screenshots/app-statistik.png) | ![Projekt bearbeiten: Name, Farbe, Taste am Leitstand, Ordner und Fenster](screenshots/app-projekte.png) | ![Helligkeit von Display und LEDs, Töne, Kopplung, Datenordner](screenshots/app-einstellungen.png) |
 
 <sub>Screenshots mit erfundenen Demo-Daten (`companion/scripts/screenshots.sh`).</sub>
 
@@ -69,7 +69,7 @@ Leitstand.app (Tauri)
 - **Zeiten:** ein Tag als Zeitleiste, Einträge verschieben, teilen, nachtragen
 - **Auswertung:** Heute, Woche, Monat pro Projekt, Export als CSV
 - **Agents:** Verlauf pro Projekt, was welcher Agent wann gemacht hat
-- **Einstellungen:** Gerät, Helligkeit und Ton, Claude-Code-Hooks einrichten, später OpenProject
+- **Einstellungen:** Gerät, Helligkeit und Ton, Kopplung, Datenordner, Versionen, Claude-Code-Hooks einrichten, später OpenProject
 
 ## Meilensteine
 
@@ -111,7 +111,11 @@ scripts/screenshots.sh           # Screenshots mit Demo-Daten nach docs/screensh
 
 Die App läuft in der Menüleiste, ohne Symbol im Dock. Das Fenster öffnet sich über die Menüleiste oder mit langem Druck aufs Drehrad.
 
-**Bedienungshilfen:** Fenster erkennen, nach vorn holen und schließen geht über AppleScript und System Events. Dafür braucht Leitstand einmal die Freigabe unter Systemeinstellungen, Datenschutz und Sicherheit, Bedienungshilfen (beim ersten Mal fragt macOS auch nach „System Events“ unter Automation). Fehlt sie, steht am Display „Bedienungshilfen fuer Leitstand erlauben“. Was die Tasten auf dem Mac getan haben, steht in `leitstand.log` neben der Datenbank.
+**Bedienungshilfen:** Fenster erkennen, nach vorn holen und schließen geht über AppleScript und System Events. Dafür braucht Leitstand einmal die Freigabe unter Systemeinstellungen, Datenschutz und Sicherheit, Bedienungshilfen (beim ersten Mal fragt macOS auch nach „System Events“ unter Automation). Fehlt sie, steht am Display „Bedienungshilfen fuer Leitstand erlauben“. Was die Tasten auf dem Mac getan haben, steht in `leitstand.log` neben der Datenbank, ebenso wann das Gerät verbunden und getrennt wurde und warum.
+
+**Versionen:** Am Ende der Einstellungen stehen die installierte App-Version, die Firmware des angeschlossenen Geräts und der Versionsverlauf von App ([companion/CHANGELOG.md](../companion/CHANGELOG.md)) und Firmware ([CHANGELOG.md](../CHANGELOG.md)). Beide Dateien werden beim Bauen in die App übernommen, sie zeigt also immer den Stand, aus dem sie gebaut wurde. Wer an der App etwas ändert, trägt es oben unter „Unveröffentlicht“ ein.
+
+![Abschnitt Versionen in den Einstellungen: App 0.5.0, Firmware 0.8.0, umschaltbarer Verlauf von Mac-App und Firmware](screenshots/app-versionen.png)
 
 **Lokale Signatur:** macOS bindet die Freigabe an die Signatur. Ein ad-hoc signiertes Build sieht nach jedem Update wie eine neue App aus, die Freigabe ist dann weg. Abhilfe ohne Apple-Konto: ein selbst erstelltes Zertifikat zum Signieren von Code namens „Leitstand Local Signing“ im Anmelde-Schlüsselbund (zum Beispiel mit der Schlüsselbundverwaltung: Zertifikatsassistent, Zertifikat erstellen, Typ Codesignierung). `scripts/install-local.sh` signiert damit, wenn es da ist, sonst ad-hoc. Das Zertifikat bleibt auf dem eigenen Mac und gehört nie ins Repo.
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, type DeviceSettings, type Overview } from "../api";
+import { api, type DeviceSettings, type Overview, type Version, type Versions } from "../api";
 import type { Run } from "../App";
 
 export default function Settings({ data, run }: { data: Overview; run: Run }) {
@@ -57,9 +57,85 @@ export default function Settings({ data, run }: { data: Overview; run: Run }) {
         <p className="muted small">Alles bleibt auf diesem Mac, ohne Konto und ohne Cloud. Ein Backup ist eine Kopie dieses Ordners:</p>
         <code className="path">{folder}</code>
       </section>
+
+      <VersionHistory data={data} />
     </>
   );
 }
+
+const LOGS = [
+  { id: "app", label: "Mac-App" },
+  { id: "firmware", label: "Firmware" },
+] as const;
+
+// What changed in each version, from the changelogs built into the app
+function VersionHistory({ data }: { data: Overview }) {
+  const [versions, setVersions] = useState<Versions | null>(null);
+  const [log, setLog] = useState<"app" | "firmware">("app");
+
+  useEffect(() => {
+    api.versions().then(setVersions).catch(() => {});
+  }, []);
+  if (!versions) return null;
+  const list = log === "app" ? versions.app_log : versions.firmware_log;
+
+  return (
+    <section className="card">
+      <h2>Versionen</h2>
+      <div className="settings-grid">
+        <span>Mac-App</span>
+        <span>{versions.app}</span>
+        <span>Gerät</span>
+        <span>{data.device ?? "nicht verbunden"}</span>
+      </div>
+      <div className="segmented" role="group" aria-label="Versionsverlauf">
+        {LOGS.map((l) => (
+          <button key={l.id} className={l.id === log ? "seg active" : "seg"} aria-pressed={l.id === log} onClick={() => setLog(l.id)}>
+            {l.label}
+          </button>
+        ))}
+      </div>
+      <div className="versions">
+        {list.map((v, i) => (
+          // The newest version is open, older ones on request
+          <details key={`${log}-${v.version}`} className="archive" open={i === 0}>
+            <summary>
+              <strong>{v.version}</strong>
+              {v.date && <span className="muted"> · {formatDate(v.date)}</span>}
+            </summary>
+            <VersionBody version={v} />
+          </details>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function VersionBody({ version }: { version: Version }) {
+  return (
+    <>
+      {version.sections.map((s) => (
+        <div key={s.title}>
+          <h3 className="small">{s.title}</h3>
+          <ul className="small">
+            {s.items.map((item, i) => (
+              <li key={i}>{withCode(item)}</li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </>
+  );
+}
+
+// `text` in backticks shows as code, like in the changelog
+const withCode = (text: string) => text.split("`").map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part));
+
+// "2026-12-04" → "4.12.2026"
+const formatDate = (iso: string) => {
+  const [y, m, d] = iso.split("-").map(Number);
+  return y && m && d ? `${d}.${m}.${y}` : iso;
+};
 
 // Pairing (docs/SECURITY.md): only a paired device can approve Claude Code
 // requests, because its key presses are signed.

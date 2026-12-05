@@ -15,6 +15,7 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use leitstand_core::assist::{REVIEW_TAB, tab_label};
+use leitstand_core::changelog::Versions;
 use leitstand_core::colors::Colors;
 use leitstand_core::controller::{
     Calendar, Controller, DeviceSettings, MacRequest, Overview, ProjectDetail, RELEASE_FILE, Release, WindowRef,
@@ -31,6 +32,14 @@ const TRAY_ID: &str = "leitstand";
 /// Keep the device "online": it shows "Nicht verbunden" after 5 s silence.
 const STATE_EVERY: Duration = Duration::from_secs(1);
 const HEARTBEAT_EVERY: Duration = Duration::from_secs(5);
+/// The firmware greets within a loop pass of the port opening; well past
+/// that, the hello was lost and the port is opened again.
+const HELLO_WAIT: Duration = Duration::from_secs(3);
+/// How often the device link checks that macOS still lists its port.
+const PORT_CHECK_EVERY: Duration = Duration::from_secs(2);
+/// A loop pass takes about 20 ms; when the wall clock moved this much more
+/// than the monotonic one, the Mac slept in between.
+const SLEEP_GAP: Duration = Duration::from_secs(2);
 
 #[derive(Clone)]
 pub struct Shared {
@@ -293,6 +302,13 @@ fn data_folder(app: AppHandle) -> Res<String> {
     app.path().app_data_dir().map(|p| p.display().to_string()).map_err(err)
 }
 
+/// Both changelogs are built into the app, so the settings show what this
+/// build contains without reading files.
+#[tauri::command]
+fn versions() -> Versions {
+    Versions::new(env!("CARGO_PKG_VERSION"), include_str!("../../CHANGELOG.md"), include_str!("../../../CHANGELOG.md"))
+}
+
 // --- device link ---
 
 /// The Leitstand shows up as a USB modem. The first one wins; with two such
@@ -308,24 +324,58 @@ fn device_loop(shared: Shared, app: AppHandle) {
             thread::sleep(Duration::from_secs(1));
             continue;
         };
-        let Ok(mut port) = serialport::new(&name, 115_200).timeout(Duration::from_millis(20)).open() else {
-            thread::sleep(Duration::from_secs(1));
-            continue;
+        let mut port = match serialport::new(&name, 115_200).timeout(Duration::from_millis(20)).open() {
+            Ok(port) => port,
+            Err(e) => {
+                log(&format!("device: {name} not opened: {e}"));
+                thread::sleep(Duration::from_secs(1));
+                continue;
+            }
         };
-        // The firmware greets with "hello" when it sees the port opened
+        // The firmware greets with "hello" when it sees the port opened. DTR
+        // off first, so it sees a new open even if it missed the last close
+        // (the Mac slept with the port open).
+        let _ = port.write_data_terminal_ready(false);
+        thread::sleep(Duration::from_millis(50));
         let _ = port.write_data_terminal_ready(true);
+        log(&format!("device: {name} opened"));
 
+        let opened_at = Instant::now();
         let mut buffer: Vec<u8> = Vec::new();
         let mut last_sent = String::new();
         let mut last_sent_at = Instant::now() - STATE_EVERY;
         let mut release_read_at = Instant::now() - STATE_EVERY;
-        'connected: loop {
+        let mut port_checked_at = Instant::now();
+        let mut greeted = false;
+        let mut pass_mono = Instant::now();
+        let mut pass_wall = SystemTime::now();
+        let reason = 'connected: loop {
             let mut chunk = [0u8; 512];
             match port.read(&mut chunk) {
-                Ok(0) => {}
+                // A timeout is Err(TimedOut); 0 bytes from a readable port is
+                // end of file: the device is gone
+                Ok(0) => break 'connected "end of file".to_string(),
                 Ok(n) => buffer.extend_from_slice(&chunk[..n]),
                 Err(e) if e.kind() == ErrorKind::TimedOut => {}
-                Err(_) => break 'connected,
+                Err(e) => break 'connected format!("read: {e}"),
+            }
+            // After sleep the open port can go quiet without an error: the
+            // device then waits for a session forever and its keys do nothing.
+            // Instant stands still while the Mac sleeps, the wall clock does
+            // not, so a gap between them means it slept: start over, even if
+            // the port kept its name.
+            let wall = SystemTime::now().duration_since(pass_wall).unwrap_or_default();
+            if wall.saturating_sub(pass_mono.elapsed()) >= SLEEP_GAP {
+                break 'connected format!("Mac slept {} s", wall.as_secs());
+            }
+            pass_mono = Instant::now();
+            pass_wall = SystemTime::now();
+            // The port went away, or came back under another name
+            if port_checked_at.elapsed() >= PORT_CHECK_EVERY {
+                port_checked_at = Instant::now();
+                if find_port().as_deref() != Some(name.as_str()) {
+                    break 'connected "port gone".to_string();
+                }
             }
 
             let mut outgoing = Vec::new();
@@ -342,6 +392,15 @@ fn device_loop(shared: Shared, app: AppHandle) {
                 // Garbage without line ends must not grow forever
                 if buffer.len() > 4096 {
                     buffer.clear();
+                }
+                // Checked after the lines above, so a hello read in this pass counts
+                if !greeted && c.has_session() {
+                    greeted = true;
+                    log(&format!("device: hello after {} ms", opened_at.elapsed().as_millis()));
+                }
+                if !greeted && opened_at.elapsed() >= HELLO_WAIT {
+                    drop(c);
+                    break 'connected "no hello".to_string();
                 }
                 c.tick(shared.ms());
                 outgoing.extend(c.take_device_lines());
@@ -383,11 +442,13 @@ fn device_loop(shared: Shared, app: AppHandle) {
                 last_sent_at = Instant::now();
             }
             for line in outgoing {
-                if port.write_all(format!("{line}\n").as_bytes()).is_err() {
-                    break 'connected;
+                if let Err(e) = port.write_all(format!("{line}\n").as_bytes()) {
+                    break 'connected format!("write: {e}");
                 }
             }
-        }
+        };
+        log(&format!("device: {name} closed ({reason})"));
+        drop(port);
         shared.lock().device_lost();
         thread::sleep(Duration::from_secs(1));
     }
@@ -724,6 +785,7 @@ fn main() {
             device_settings,
             set_device_settings,
             data_folder,
+            versions,
         ])
         .run(tauri::generate_context!())
         .expect("Leitstand konnte nicht starten");

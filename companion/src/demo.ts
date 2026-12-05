@@ -114,6 +114,17 @@ const handlers: Record<string, (a: Args) => unknown> = {
   device_settings: () => ({ display: 60, leds: 80, sound: true }),
   assist_status: () => ({ windows: 2, hooks: true, approvals: true }),
   data_folder: () => "/Users/demo/Library/Application Support/io.github.lodlxd.leitstand",
+  // A short excerpt; the app itself shows the full changelogs
+  versions: () => ({
+    app: "0.5.0",
+    app_log: [
+      { version: "0.5.0", date: "2026-12-04", sections: [{ title: "Hinzugefügt", items: ["SSH-Freigabe vom Gerät: lang Bestätigen öffnet die Ansicht `Freigabe SSH`"] }] },
+      { version: "0.4.0", date: "2026-12-02", sections: [{ title: "Hinzugefügt", items: ["Kopplung mit dem Gerät, Schlüssel im Schlüsselbund von macOS"] }] },
+    ],
+    firmware_log: [
+      { version: "0.8.0", date: "2026-12-02", sections: [{ title: "Hinzugefügt", items: ["Kopplung mit dem Mac und signierte Events"] }] },
+    ],
+  }),
 };
 
 (window as unknown as { __TAURI_INTERNALS__: unknown }).__TAURI_INTERNALS__ = {
