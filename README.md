@@ -223,11 +223,15 @@ scripts/screenshots.sh           # Screenshots mit Demo-Daten
 │   ├── requirements-ci.txt   PlatformIO mit Hashes
 │   ├── src/            main.cpp, config.h, version.h, Module
 │   └── test/           Unity-Tests für env:native, Vorschau als SVG
+├── hardware/
+│   └── keycaps/        Tastenkappen: OpenSCAD-Quelle, STL und Druckprojekt (Bambu P1S)
 ├── tools/
 │   ├── preview.sh      Vorschau als PNG (headless Chrome)
 │   └── font/           Schriftdatei fürs Display aus einer TTF (JetBrains Mono, OFL)
+├── AGENTS.md           Regeln für KI-Agents (Claude Code, Gemini), Rollen A1 bis A4
 ├── CHANGELOG.md
-├── CLAUDE.md
+├── CLAUDE.md           verweist auf AGENTS.md
+├── leitstand.code-workspace  VS Code mit je einem Ordner pro Werkzeugkette
 ├── SECURITY.md
 └── LICENSE
 ```
@@ -245,7 +249,7 @@ scripts/screenshots.sh           # Screenshots mit Demo-Daten
 
 ## Entstehung
 
-Entwickelt mit KI-Unterstützung (Claude). Idee, Architektur, Anforderungen, Tests und Betrieb liegen bei uns; jede Änderung ist geprüft und versioniert.
+Entwickelt mit KI-Unterstützung (Claude). Idee, Architektur, Anforderungen, Tests und Betrieb liegen bei uns; jede Änderung ist geprüft und versioniert. Wie wir mit den Agents arbeiten (eigener Branch, Rollen zum Bauen, Erklären und Prüfen, nur ein Mensch merged nach `main`), steht in [AGENTS.md](AGENTS.md).
 
 ## Lizenz
 
