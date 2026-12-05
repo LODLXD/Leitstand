@@ -843,6 +843,13 @@ impl Controller {
         self.pending_pair = None;
     }
 
+    /// Whether the device greeted on this connection and got its session.
+    /// A paired device sends no events without one, so a connection that
+    /// stays without it (a hello lost while the Mac slept) has to be reopened.
+    pub fn has_session(&self) -> bool {
+        self.nonce.is_some()
+    }
+
     // --- pairing (pairing.rs, docs/SECURITY.md) ---
 
     /// Signed events from a paired device, checked for this connection.
@@ -1679,5 +1686,18 @@ mod tests {
         assert_eq!(c.archived_projects().unwrap().len(), 1);
         c.restore_project(id).unwrap();
         assert!(c.archived_projects().unwrap().is_empty());
+    }
+
+    #[test]
+    fn session_lasts_from_hello_until_the_device_is_lost() {
+        let mut c = controller();
+        c.set_pair_key(Some([7; 32]));
+        assert!(!c.has_session(), "no hello yet: the device link must retry");
+        c.on_line(r#"{"evt":"key","key":"confirm","press":"short"}"#, NOW, 0).unwrap();
+        assert!(!c.has_session(), "only a hello starts a session");
+        c.on_line(r#"{"evt":"hello","fw":"0.8.0","proto":3,"paired":true}"#, NOW, 0).unwrap();
+        assert!(c.has_session());
+        c.device_lost();
+        assert!(!c.has_session());
     }
 }
