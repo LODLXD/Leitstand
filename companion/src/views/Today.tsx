@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, clock, dayStart, hours, type Calendar, type Overview } from "../api";
 import type { Run } from "../App";
 import Timeline from "./Timeline";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 
 export default function Today({ data, run, openProject }: { data: Overview; run: Run; openProject: (id: number) => void }) {
   const active = data.projects.find((p) => p.id === data.active) ?? null;
@@ -42,13 +44,13 @@ export default function Today({ data, run, openProject }: { data: Overview; run:
         </div>
         {active &&
           (data.running ? (
-            <button className="primary" onClick={() => run(api.stop)}>
+            <Button variant="primary" onClick={() => run(api.stop)}>
               Stoppen
-            </button>
+            </Button>
           ) : (
-            <button className="primary" onClick={() => run(() => api.start(active.id))}>
+            <Button variant="primary" onClick={() => run(() => api.start(active.id))}>
               Starten
-            </button>
+            </Button>
           ))}
       </section>
 
@@ -66,7 +68,7 @@ export default function Today({ data, run, openProject }: { data: Overview; run:
                 <span className="swatch" style={{ background: p.color }} aria-hidden="true" />
                 <span className="name">
                   {p.name}
-                  {running && <span className="badge">läuft</span>}
+                  {running && <Badge variant="accent">läuft</Badge>}
                 </span>
                 <span className="meter" aria-hidden="true">
                   <span style={{ width: `${share}%`, background: p.color }} />
@@ -79,17 +81,17 @@ export default function Today({ data, run, openProject }: { data: Overview; run:
                 </span>
                 <span className="actions">
                   {running ? (
-                    <button className="ghost" onClick={() => run(api.stop)} aria-label={`${p.name} stoppen`}>
+                    <Button variant="ghost" size="sm" onClick={() => run(api.stop)} aria-label={`${p.name} stoppen`}>
                       Stoppen
-                    </button>
+                    </Button>
                   ) : (
-                    <button className="ghost" onClick={() => run(() => api.start(p.id))} aria-label={`${p.name} starten`}>
+                    <Button variant="ghost" size="sm" onClick={() => run(() => api.start(p.id))} aria-label={`${p.name} starten`}>
                       Starten
-                    </button>
+                    </Button>
                   )}
-                  <button className="ghost" onClick={() => openProject(p.id)} aria-label={`${p.name} bearbeiten`}>
+                  <Button variant="ghost" size="sm" onClick={() => openProject(p.id)} aria-label={`${p.name} bearbeiten`}>
                     Bearbeiten
-                  </button>
+                  </Button>
                 </span>
               </li>
             );

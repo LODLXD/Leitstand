@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import type { ColumnDef } from "@tanstack/react-table";
 import { api, dayStart, hours, overlap, type Calendar, type Project } from "../api";
+import { DataTable } from "@/components/ui/data-table";
 
 type Range = "week" | "month" | "year" | "all" | "custom";
 const RANGES: { id: Range; label: string }[] = [
@@ -184,32 +186,7 @@ export default function Stats() {
         <>
           <section className="card share">
             <Donut parts={totals} total={total} />
-            <table className="ranking">
-              <caption className="visually-hidden">Zeit pro Projekt, größte zuerst</caption>
-              <thead className="visually-hidden">
-                <tr>
-                  <th>Projekt</th>
-                  <th>Anteil</th>
-                  <th>Zeit</th>
-                  <th>Prozent</th>
-                </tr>
-              </thead>
-              <tbody>
-                {totals.map(({ project, secs }) => (
-                  <tr key={project.id}>
-                    <th scope="row">
-                      <span className="swatch" style={{ background: project.color }} aria-hidden="true" />
-                      <span className="name">{project.name}</span>
-                    </th>
-                    <td className="rank-bar" aria-hidden="true">
-                      <span style={{ width: `${(secs / totals[0].secs) * 100}%`, background: project.color }} />
-                    </td>
-                    <td className="num">{hours(secs)}</td>
-                    <td className="num muted">{percent(secs, total)} %</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <RankingTable totals={totals} total={total} />
           </section>
 
           <section className="card">
@@ -299,4 +276,57 @@ function Donut({ parts, total }: { parts: { project: Project; secs: number }[]; 
       </figcaption>
     </figure>
   );
+}
+
+type TotalRow = { project: Project; secs: number };
+
+function RankingTable({ totals, total }: { totals: TotalRow[]; total: number }) {
+  const maxSecs = totals[0]?.secs || 1;
+  const columns = useMemo<ColumnDef<TotalRow>[]>(
+    () => [
+      {
+        id: "project",
+        accessorFn: (row) => row.project.name,
+        header: "Projekt",
+        cell: ({ row }) => (
+          <span className="flex items-center gap-2 font-medium">
+            <span className="swatch" style={{ background: row.original.project.color }} aria-hidden="true" />
+            <span>{row.original.project.name}</span>
+          </span>
+        ),
+      },
+      {
+        id: "bar",
+        header: "Anteil",
+        enableSorting: false,
+        cell: ({ row }) => (
+          <div className="h-2 w-28 rounded-full bg-secondary overflow-hidden" aria-hidden="true">
+            <div
+              className="h-full rounded-full"
+              style={{
+                width: `${(row.original.secs / maxSecs) * 100}%`,
+                background: row.original.project.color,
+              }}
+            />
+          </div>
+        ),
+      },
+      {
+        accessorKey: "secs",
+        header: "Zeit",
+        meta: { right: true },
+        cell: ({ row }) => hours(row.original.secs),
+      },
+      {
+        id: "percent",
+        accessorFn: (row) => (total ? (row.secs / total) * 100 : 0),
+        header: "%",
+        meta: { right: true },
+        cell: ({ row }) => <span className="muted">{percent(row.original.secs, total)} %</span>,
+      },
+    ],
+    [maxSecs, total],
+  );
+
+  return <DataTable columns={columns} data={totals} initialSort={[{ id: "secs", desc: true }]} />;
 }

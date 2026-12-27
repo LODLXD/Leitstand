@@ -1,6 +1,21 @@
 import { useEffect, useState } from "react";
 import { api, type DeviceSettings, type Overview, type Version, type Versions } from "../api";
 import type { Run } from "../App";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Slider } from "@/components/ui/slider";
+import { Switch } from "@/components/ui/switch";
 
 export default function Settings({ data, run }: { data: Overview; run: Run }) {
   const [device, setDevice] = useState<DeviceSettings | null>(null);
@@ -25,38 +40,66 @@ export default function Settings({ data, run }: { data: Overview; run: Run }) {
         <h1>Einstellungen</h1>
       </header>
 
-      <section className="card">
-        <h2>Gerät</h2>
-        <p className="muted small">{data.device ?? "Nicht verbunden. Einstellungen gehen beim nächsten Verbinden ans Gerät."}</p>
-        {device && (
-          <div className="settings-grid">
-            <label htmlFor="display">Display-Helligkeit</label>
-            <span className="range">
-              <input id="display" type="range" min={0} max={100} step={5} value={device.display} onChange={(e) => change({ display: Number(e.target.value) })} />
-              <span className="num">{device.display} %</span>
-            </span>
-            <label htmlFor="leds">LED-Helligkeit</label>
-            <span className="range">
-              <input id="leds" type="range" min={0} max={100} step={5} value={device.leds} onChange={(e) => change({ leds: Number(e.target.value) })} />
-              <span className="num">{device.leds} %</span>
-            </span>
-            <label htmlFor="sound">Töne</label>
-            <span>
-              <input id="sound" type="checkbox" checked={device.sound} onChange={(e) => change({ sound: e.target.checked })} /> Klick und
-              Hinweistöne. Aus heißt ganz still, auch bei kritischen Freigaben.
-            </span>
-          </div>
-        )}
-        <p className="muted small">100 % entsprechen 70 % der vollen LED-Leistung. Leuchten viele LEDs hell, dimmt das Gerät alle gleichmäßig, damit USB reicht.</p>
-      </section>
+      <Card>
+        <CardHeader>
+          <CardTitle>Gerät</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <p className="muted small">{data.device ?? "Nicht verbunden. Einstellungen gehen beim nächsten Verbinden ans Gerät."}</p>
+          {device && (
+            <div className="settings-grid">
+              <label htmlFor="display">Display-Helligkeit</label>
+              <span className="range">
+                <Slider
+                  id="display"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={[device.display]}
+                  onValueChange={([v]) => change({ display: v })}
+                  aria-label="Display-Helligkeit"
+                />
+                <span className="num">{device.display} %</span>
+              </span>
+              <label htmlFor="leds">LED-Helligkeit</label>
+              <span className="range">
+                <Slider
+                  id="leds"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={[device.leds]}
+                  onValueChange={([v]) => change({ leds: v })}
+                  aria-label="LED-Helligkeit"
+                />
+                <span className="num">{device.leds} %</span>
+              </span>
+              <label htmlFor="sound">Töne</label>
+              <span className="flex items-center gap-2.5">
+                <Switch
+                  id="sound"
+                  checked={device.sound}
+                  onCheckedChange={(checked) => change({ sound: checked })}
+                />
+                <span>Klick und Hinweistöne. Aus heißt ganz still, auch bei kritischen Freigaben.</span>
+              </span>
+            </div>
+          )}
+          <p className="muted small">100 % entsprechen 70 % der vollen LED-Leistung. Leuchten viele LEDs hell, dimmt das Gerät alle gleichmäßig, damit USB reicht.</p>
+        </CardContent>
+      </Card>
 
       <Pairing data={data} run={run} />
 
-      <section className="card">
-        <h2>Daten</h2>
-        <p className="muted small">Alles bleibt auf diesem Mac, ohne Konto und ohne Cloud. Ein Backup ist eine Kopie dieses Ordners:</p>
-        <code className="path">{folder}</code>
-      </section>
+      <Card>
+        <CardHeader>
+          <CardTitle>Daten</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <p className="muted small">Alles bleibt auf diesem Mac, ohne Konto und ohne Cloud. Ein Backup ist eine Kopie dieses Ordners:</p>
+          <code className="path">{folder}</code>
+        </CardContent>
+      </Card>
 
       <VersionHistory data={data} />
     </>
@@ -166,21 +209,30 @@ function Pairing({ data, run }: { data: Overview; run: Run }) {
           </p>
         </>
       ) : (
-        <p>
-          <button className="ghost" disabled={!connected} onClick={() => run(() => api.startPairing())}>
+        <div className="flex items-center gap-2 my-2">
+          <Button variant="outline" disabled={!connected} onClick={() => run(() => api.startPairing())}>
             {paired ? "Neu koppeln" : "Leitstand koppeln"}
-          </button>{" "}
+          </Button>
           {paired && (
-            <button
-              className="ghost"
-              onClick={() => {
-                if (confirm("Kopplung auf diesem Mac aufheben? Das Gerät gibt dann nichts mehr frei.")) run(() => api.unpair());
-              }}
-            >
-              Entkoppeln
-            </button>
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button variant="destructive">Entkoppeln</Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Kopplung aufheben?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    Kopplung auf diesem Mac aufheben? Das Gerät gibt dann nichts mehr frei, bis ihr es neu koppelt.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Abbrechen</AlertDialogCancel>
+                  <AlertDialogAction onClick={() => run(() => api.unpair())}>Entkoppeln</AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
           )}
-        </p>
+        </div>
       )}
       <p className="muted small">
         Gekoppelt gibt das Gerät Alltägliches im Projekt frei: Dateien lesen und ändern, Commits, Tests und Builds. Push, Merges,

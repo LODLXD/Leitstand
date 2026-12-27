@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import type { ColumnDef } from "@tanstack/react-table";
 import { api, atTime, dayStart, hhmm, hours, overlap, type Calendar, type Entry, type Overview, type Project } from "../api";
 import type { Run } from "../App";
 import Timeline from "./Timeline";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { DataTable } from "@/components/ui/data-table";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 
 const WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
@@ -159,7 +165,7 @@ function DayDetail(props: {
     <section className="day-detail">
       <div className="section-head">
         <h2>{title}</h2>
-        <button onClick={() => setEditing("new")}>Eintrag nachtragen</button>
+        <Button onClick={() => setEditing("new")}>Eintrag nachtragen</Button>
       </div>
 
       <Timeline day={s} entries={entries} projects={projects} onSelect={(x) => setEditing(x.id)} />
@@ -175,23 +181,33 @@ function DayDetail(props: {
         </div>
       )}
 
-      {editing === "new" && (
-        <EntryForm
-          projects={props.active}
-          day={s}
-          initial={{ project: props.active[0]?.id ?? 0, from: "09:00", to: "10:00" }}
-          onCancel={() => setEditing(null)}
-          onSave={(project, start, end) => save(() => api.addEntry(project, start, end))}
-        />
-      )}
+      <EntriesTable entries={entries} projects={projects} onEdit={(id) => setEditing(id)} />
 
-      <ul className="list entries">
-        {entries.length === 0 && <li className="row empty muted">Keine Einträge an diesem Tag.</li>}
-        {entries.map((x) =>
-          editing === x.id ? (
-            <li key={x.id} className="row editing">
+      <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{editing === "new" ? "Eintrag nachtragen" : "Eintrag bearbeiten"}</DialogTitle>
+          </DialogHeader>
+          {editing === "new" && (
+            <EntryForm
+              projects={props.active}
+              day={s}
+              initial={{ project: props.active[0]?.id ?? 0, from: "09:00", to: "10:00" }}
+              onCancel={() => setEditing(null)}
+              onSave={(project, start, end) => save(() => api.addEntry(project, start, end))}
+            />
+          )}
+          {typeof editing === "number" && (() => {
+            const x = entries.find((item) => item.id === editing);
+            if (!x) return null;
+            const formProjects = props.active.some((p) => p.id === x.project_id)
+              ? props.active
+              : projects.get(x.project_id)
+                ? [...props.active, projects.get(x.project_id)!]
+                : props.active;
+            return (
               <EntryForm
-                projects={props.active.some((p) => p.id === x.project_id) ? props.active : [...props.active, projects.get(x.project_id)!]}
+                projects={formProjects}
                 day={s}
                 running={x.running}
                 initial={{ project: x.project_id, from: hhmm(x.start), to: hhmm(x.end) }}
@@ -199,34 +215,88 @@ function DayDetail(props: {
                 onSave={(project, start, end) => save(() => api.updateEntry(x.id, project, start, end))}
                 onDelete={x.running ? undefined : () => save(() => api.deleteEntry(x.id))}
               />
-            </li>
-          ) : (
-            <EntryRow key={x.id} entry={x} project={projects.get(x.project_id)} onEdit={() => setEditing(x.id)} />
-          ),
-        )}
-      </ul>
+            );
+          })()}
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }
 
-function EntryRow({ entry, project, onEdit }: { entry: Entry; project?: Project; onEdit: () => void }) {
+function EntriesTable({
+  entries,
+  projects,
+  onEdit,
+}: {
+  entries: Entry[];
+  projects: Map<number, Project>;
+  onEdit: (id: number) => void;
+}) {
+  const columns = useMemo<ColumnDef<Entry>[]>(
+    () => [
+      {
+        id: "project",
+        accessorFn: (row) => projects.get(row.project_id)?.name ?? "Gelöschtes Projekt",
+        header: "Projekt",
+        cell: ({ row }) => {
+          const project = projects.get(row.original.project_id);
+          return (
+            <span className="flex items-center gap-2 font-medium">
+              <span className="swatch" style={{ background: project?.color }} aria-hidden="true" />
+              <span>{project?.name ?? "Gelöschtes Projekt"}</span>
+              {row.original.running && <Badge variant="accent">läuft</Badge>}
+            </span>
+          );
+        },
+      },
+      {
+        accessorKey: "start",
+        header: "Zeitraum",
+        cell: ({ row }) => (
+          <span className="tabular-nums">
+            {hhmm(row.original.start)} bis {row.original.running ? "jetzt" : hhmm(row.original.end)}
+          </span>
+        ),
+      },
+      {
+        id: "duration",
+        accessorFn: (row) => row.end - row.start,
+        header: "Dauer",
+        meta: { right: true },
+        cell: ({ row }) => <span className="muted">{hours(row.original.end - row.original.start)}</span>,
+      },
+      {
+        id: "actions",
+        header: "",
+        enableSorting: false,
+        meta: { right: true },
+        cell: ({ row }) => {
+          const project = projects.get(row.original.project_id);
+          return (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onEdit(row.original.id)}
+              aria-label={`${project?.name ?? "Eintrag"} ${hhmm(row.original.start)} bearbeiten`}
+            >
+              Bearbeiten
+            </Button>
+          );
+        },
+      },
+    ],
+    [projects, onEdit],
+  );
+
   return (
-    <li className="row entry">
-      <span className="swatch" style={{ background: project?.color }} aria-hidden="true" />
-      <span className="name">
-        {project?.name ?? "Gelöschtes Projekt"}
-        {entry.running && <span className="badge">läuft</span>}
-      </span>
-      <span className="num">
-        {hhmm(entry.start)} bis {entry.running ? "jetzt" : hhmm(entry.end)}
-      </span>
-      <span className="num muted">{hours(entry.end - entry.start)}</span>
-      <span className="actions">
-        <button className="ghost" onClick={onEdit} aria-label={`${project?.name ?? "Eintrag"} ${hhmm(entry.start)} bearbeiten`}>
-          Bearbeiten
-        </button>
-      </span>
-    </li>
+    <div className="mt-3">
+      <DataTable
+        columns={columns}
+        data={entries}
+        initialSort={[{ id: "start", desc: false }]}
+        emptyText="Keine Einträge an diesem Tag."
+      />
+    </div>
   );
 }
 
@@ -245,43 +315,60 @@ function EntryForm(props: {
   const [confirmDelete, setConfirmDelete] = useState(false);
   return (
     <form
-      className="entry-form"
+      className="flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault();
         props.onSave(project, atTime(props.day, from), atTime(props.day, to));
       }}
     >
-      <select id="entry-project" value={project} onChange={(e) => setProject(Number(e.target.value))} aria-label="Projekt">
-        {props.projects.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name}
-          </option>
-        ))}
-      </select>
-      <label>
-        von <input id="entry-from" type="time" value={from} onChange={(e) => setFrom(e.target.value)} required />
+      <label className="flex flex-col gap-1 text-xs">
+        <span className="muted">Projekt</span>
+        <select
+          id="entry-project"
+          value={project}
+          onChange={(e) => setProject(Number(e.target.value))}
+          aria-label="Projekt"
+          className="h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground"
+        >
+          {props.projects.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
       </label>
-      {props.running ? (
-        <span className="muted">bis jetzt (läuft)</span>
-      ) : (
-        <label>
-          bis <input id="entry-to" type="time" value={to} onChange={(e) => setTo(e.target.value)} required />
+      <div className="grid grid-cols-2 gap-3">
+        <label className="flex flex-col gap-1 text-xs">
+          <span className="muted">Von</span>
+          <Input id="entry-from" type="time" value={from} onChange={(e) => setFrom(e.target.value)} required />
         </label>
-      )}
-      <button type="submit">Speichern</button>
-      <button type="button" className="ghost" onClick={props.onCancel}>
-        Abbrechen
-      </button>
-      {props.onDelete &&
-        (confirmDelete ? (
-          <button type="button" className="danger" onClick={props.onDelete}>
-            Wirklich löschen
-          </button>
+        {props.running ? (
+          <div className="flex items-end pb-2 text-xs muted">bis jetzt (läuft)</div>
         ) : (
-          <button type="button" className="ghost" onClick={() => setConfirmDelete(true)}>
-            Löschen
-          </button>
-        ))}
+          <label className="flex flex-col gap-1 text-xs">
+            <span className="muted">Bis</span>
+            <Input id="entry-to" type="time" value={to} onChange={(e) => setTo(e.target.value)} required />
+          </label>
+        )}
+      </div>
+      <DialogFooter>
+        {props.onDelete &&
+          (confirmDelete ? (
+            <Button type="button" variant="destructive" className="mr-auto" onClick={props.onDelete}>
+              Wirklich löschen
+            </Button>
+          ) : (
+            <Button type="button" variant="ghost" className="mr-auto" onClick={() => setConfirmDelete(true)}>
+              Löschen
+            </Button>
+          ))}
+        <Button type="button" variant="outline" onClick={props.onCancel}>
+          Abbrechen
+        </Button>
+        <Button type="submit" variant="primary">
+          Speichern
+        </Button>
+      </DialogFooter>
     </form>
   );
 }
