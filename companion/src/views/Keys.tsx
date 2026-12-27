@@ -2,6 +2,10 @@ import { useEffect, useState } from "react";
 import { api, LED_COLORS, type AgentState, type AssistStatus, type Colors, type Overview } from "../api";
 import type { Run } from "../App";
 import { ColorPicker } from "./Projects";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Switch } from "@/components/ui/switch";
 
 type Bottom = "confirm" | "pause" | "cancel" | "model";
 // Left to right as on the device (docs/FIRMWARE.md, section 3)
@@ -49,7 +53,19 @@ export default function Keys({ data, run }: { data: Overview; run: Run }) {
           <span className={a ? "keycap-what" : "keycap-what muted"} title={a?.title}>
             {a ? agentLabel(a) : "kein Fenster"}
           </span>
-          {a && data.states[n - 1] && <span className="badge">{STATE_TEXT[data.states[n - 1]!]}</span>}
+          {a && data.states[n - 1] && (
+            <Badge
+              variant={
+                data.states[n - 1] === "needs_me"
+                  ? "destructive"
+                  : data.states[n - 1] === "working"
+                    ? "accent"
+                    : "default"
+              }
+            >
+              {STATE_TEXT[data.states[n - 1]!]}
+            </Badge>
+          )}
         </div>
         <ColorPicker
           palette={LED_COLORS}
@@ -58,12 +74,12 @@ export default function Keys({ data, run }: { data: Overview; run: Run }) {
         />
         {a && (
           <div className="keycap-actions">
-            <button className="ghost" onClick={() => run(() => api.focusAgent(n))}>
+            <Button variant="ghost" size="sm" onClick={() => run(() => api.focusAgent(n))}>
               Fenster zeigen
-            </button>
-            <button className="ghost" onClick={() => run(() => api.clearAgent(n))} aria-label={`Fenster von A${n} lösen`}>
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => run(() => api.clearAgent(n))} aria-label={`Fenster von A${n} lösen`}>
               Lösen
-            </button>
+            </Button>
           </div>
         )}
       </div>
@@ -78,7 +94,7 @@ export default function Keys({ data, run }: { data: Overview; run: Run }) {
           <label className="keycap-name" htmlFor={`slot-${n}`}>
             P{n}
           </label>
-          {p && p.id === data.active && <span className="badge">aktiv</span>}
+          {p && p.id === data.active && <Badge variant="accent">aktiv</Badge>}
         </div>
         <select id={`slot-${n}`} value={p?.id ?? ""} onChange={(e) => run(() => api.setSlot(n, e.target.value ? Number(e.target.value) : null))}>
           <option value="">frei</option>
@@ -99,7 +115,11 @@ export default function Keys({ data, run }: { data: Overview; run: Run }) {
         <h1>Tasten</h1>
       </header>
 
-      <section className="card">
+      <Card>
+        <CardHeader>
+          <CardTitle>Belegung</CardTitle>
+        </CardHeader>
+        <CardContent>
         <p className="muted small keypad-note">
           A1 bis A4 gehören zum aktiven Projekt{active ? `: ${active.name}` : ""}. Jedes Projekt hat eigene Agents.
         </p>
@@ -135,10 +155,14 @@ export default function Keys({ data, run }: { data: Overview; run: Run }) {
             ))}
           </div>
         </div>
-      </section>
+        </CardContent>
+      </Card>
 
-      <section className="card">
-        <h2>VS Code, Claude und Gemini</h2>
+      <Card>
+        <CardHeader>
+          <CardTitle>VS Code, Claude und Gemini</CardTitle>
+        </CardHeader>
+        <CardContent>
         <dl className="key-help">
           <dt>Erweiterung</dt>
           <dd>
@@ -150,29 +174,33 @@ export default function Keys({ data, run }: { data: Overview; run: Run }) {
           </dd>
           <dt>Claude Code</dt>
           <dd>
-            {assist?.hooks ? "Verbunden: die Agent-Tasten zeigen, was Claude macht." : "Nicht verbunden."}{" "}
-            <button className="ghost" onClick={() => run(() => api.setClaudeHooks(!assist?.hooks).then(loadAssist))}>
-              {assist?.hooks ? "Trennen" : "Verbinden"}
-            </button>
+            <span className="inline-flex items-center gap-2">
+              <span>{assist?.hooks ? "Verbunden: die Agent-Tasten zeigen, was Claude macht." : "Nicht verbunden."}</span>
+              <Button variant="ghost" size="sm" onClick={() => run(() => api.setClaudeHooks(!assist?.hooks).then(loadAssist))}>
+                {assist?.hooks ? "Trennen" : "Verbinden"}
+              </Button>
+            </span>
           </dd>
           <dt>Freigaben</dt>
           <dd>
-            <label>
-              <input
-                type="checkbox"
-                checked={data.approvals}
-                onChange={(e) => run(() => api.setApprovals(e.target.checked))}
-              />{" "}
-              Fragt Claude nach einer Erlaubnis, steht sie unten am Display und das Gerät piept. Abbrechen lehnt ab. Bestätigen
-              erlaubt nur, wenn das Gerät gekoppelt ist (Einstellungen) und es um Alltägliches im Projekt geht. Steht „! Mac“ am
-              Display, geht erlauben nur im Dialog in VS Code.
+            <label className="flex items-start gap-2.5 cursor-pointer">
+              <Switch checked={data.approvals} onCheckedChange={(checked) => run(() => api.setApprovals(checked))} className="mt-0.5" />
+              <span>
+                Fragt Claude nach einer Erlaubnis, steht sie unten am Display und das Gerät piept. Abbrechen lehnt ab. Bestätigen
+                erlaubt nur, wenn das Gerät gekoppelt ist (Einstellungen) und es um Alltägliches im Projekt geht. Steht „! Mac“ am
+                Display, geht erlauben nur im Dialog in VS Code.
+              </span>
             </label>
           </dd>
         </dl>
-      </section>
+        </CardContent>
+      </Card>
 
-      <section className="card">
-        <h2>So funktionieren die Tasten</h2>
+      <Card>
+        <CardHeader>
+          <CardTitle>So funktionieren die Tasten</CardTitle>
+        </CardHeader>
+        <CardContent>
         <dl className="key-help">
           <dt>P1 bis P6</dt>
           <dd>
@@ -198,7 +226,8 @@ export default function Keys({ data, run }: { data: Overview; run: Run }) {
           (Systemeinstellungen, Datenschutz und Sicherheit, Bedienungshilfen). Projekte übernehmen die Farbe ihres VS-Code-Profils.
           Satte Farben wie #00ff00 sehen auf den LEDs am besten aus.
         </p>
-      </section>
+        </CardContent>
+      </Card>
     </>
   );
 }

@@ -3,6 +3,7 @@
 @import "@fontsource/jetbrains-mono/latin-400.css";
 @import "@fontsource/jetbrains-mono/latin-600.css";
 @import "@fontsource/jetbrains-mono/latin-700.css";
+@import "tailwindcss";
 
 :root {
   --bg: #f4f5f3;
@@ -15,6 +16,29 @@
   --danger: #dc2626;
   --hi: #eef1ee;
   --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* shadcn/ui theme tokens mapped to Leitstand's palette */
+  --background: var(--bg);
+  --foreground: var(--fg);
+  --card: var(--panel);
+  --card-foreground: var(--fg);
+  --popover: var(--panel);
+  --popover-foreground: var(--fg);
+  --primary: var(--accent);
+  --primary-foreground: #ffffff;
+  --secondary: var(--hi);
+  --secondary-foreground: var(--fg);
+  --muted-bg: var(--hi);
+  --muted-foreground: var(--muted);
+  --accent-bg: var(--hi);
+  --accent-foreground: var(--fg);
+  --destructive: var(--danger);
+  --destructive-foreground: #ffffff;
+  --border: var(--line);
+  --input: var(--line);
+  --ring: var(--accent);
+  --radius: 0.5rem;
+
   color-scheme: light;
   /* Sliders, checkboxes and radios in the app colour, not system blue */
   accent-color: var(--accent);
@@ -30,26 +54,56 @@
     --accent: #22c55e;
     --danger: #ef4444;
     --hi: #1b2229;
+    --primary-foreground: #051b0e;
     color-scheme: dark;
   }
 }
 
-* { box-sizing: border-box; }
-html, body, #root { height: 100%; }
-body {
-  margin: 0;
-  background: var(--bg);
-  color: var(--fg);
-  font: 13px/1.55 var(--mono);
-  font-variant-numeric: tabular-nums;
-  -webkit-font-smoothing: antialiased;
+@theme inline {
+  --font-mono: var(--mono);
+  --font-sans: var(--mono);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted-bg);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent-bg);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 2px);
 }
-h1 { margin: 0; font-size: 20px; font-weight: 600; }
-h2 { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+
+@layer base {
+  * { box-sizing: border-box; border-color: var(--border); }
+  html, body, #root { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font: 13px/1.55 var(--mono);
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1 { margin: 0; font-size: 20px; font-weight: 600; }
+  h2 { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+  code { font-family: var(--mono); font-size: 12px; }
+}
 .muted { color: var(--muted); }
 .small { font-size: 12px; margin: 0 0 8px; }
 .hint { font-size: 12px; color: var(--muted); margin: 10px 0 0; }
-code { font-family: var(--mono); font-size: 12px; }
 
 /* --- shell --- */
 .shell { display: grid; grid-template-columns: 180px minmax(0, 1fr); height: 100%; }
@@ -71,13 +125,15 @@ code { font-family: var(--mono); font-size: 12px; }
 }
 
 /* --- controls --- */
-button {
-  font: inherit; font-size: 13px; padding: 5px 10px; border-radius: 6px; cursor: pointer;
-  border: 1px solid var(--line); background: var(--panel); color: var(--fg);
+@layer base {
+  button {
+    font: inherit; font-size: 13px; padding: 5px 10px; border-radius: 6px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--panel); color: var(--fg);
+  }
+  button:hover { border-color: var(--muted); }
+  button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button:disabled { opacity: 0.5; cursor: default; }
 }
-button:hover { border-color: var(--muted); }
-button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-button:disabled { opacity: 0.5; cursor: default; }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; padding: 7px 14px; }
 button.ghost { border-color: transparent; background: transparent; color: var(--muted); }
 button.ghost:hover { color: var(--fg); background: var(--hi); }
