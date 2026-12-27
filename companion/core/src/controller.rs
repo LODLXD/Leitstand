@@ -12,7 +12,7 @@ use crate::approval::is_critical;
 use crate::assist::{
     ASK_WAIT_MS, AgentState, Ask, AssistAction, Assistant, HookInput, REVIEW_TAB, agent_label, ascii, ask_text, folder_name, tab_label,
 };
-use crate::colors::Colors;
+use crate::colors::{Colors, led_color};
 use crate::engine::{Effect, Engine, REVIEWER, Snapshot, Totals};
 use crate::pairing::{self, NONCE_LEN, Verifier};
 use crate::project_manager::Listed;
@@ -128,17 +128,19 @@ pub struct WindowRef {
     pub app: String,
     pub title: String,
     pub workspace: String,
+    /// An agent's tab (closed alone) rather than a whole project window
+    pub tab: bool,
 }
 
 impl From<&Agent> for WindowRef {
     fn from(a: &Agent) -> Self {
-        Self { app: a.app.clone(), title: a.title.clone(), workspace: a.workspace.clone() }
+        Self { app: a.app.clone(), title: a.title.clone(), workspace: a.workspace.clone(), tab: true }
     }
 }
 
 impl From<&AppWindow> for WindowRef {
     fn from(w: &AppWindow) -> Self {
-        Self { app: w.app.clone(), title: w.title.clone(), workspace: workspace_of(&w.app, &w.title) }
+        Self { app: w.app.clone(), title: w.title.clone(), workspace: workspace_of(&w.app, &w.title), tab: false }
     }
 }
 
@@ -1116,6 +1118,23 @@ impl Controller {
         }
     }
 
+    /// A VS Code window on `folders` reported its profile colour: the
+    /// projects of those folders take it, bright enough for the LEDs, so
+    /// the key, the app and VS Code show the same colour. Returns whether
+    /// anything changed.
+    pub fn profile_color(&mut self, folders: &[String], profile: &str) -> Result<bool, Error> {
+        let Some(color) = led_color(profile) else { return Ok(false) };
+        let mut changed = false;
+        for folder in folders {
+            let Some(id) = self.store.project_for_path(folder)? else { continue };
+            if let Some(p) = self.store.projects()?.into_iter().find(|p| p.id == id && p.color != color) {
+                self.store.update_project(id, &p.name, &color)?;
+                changed = true;
+            }
+        }
+        Ok(changed)
+    }
+
     pub fn set_colors(&mut self, colors: Colors) -> Result<(), Error> {
         colors.validate()?;
         self.store.set_setting(KEY_COLORS, &serde_json::to_string(&colors).expect("colors serialize"))?;
@@ -1564,7 +1583,7 @@ mod tests {
             c.take_mac_requests(),
             [MacRequest::Focus {
                 n: 2,
-                window: WindowRef { app: VSCODE.into(), title: "main.rs \u{2014} leitstand".into(), workspace: "leitstand".into() }
+                window: WindowRef { app: VSCODE.into(), title: "main.rs \u{2014} leitstand".into(), workspace: "leitstand".into(), tab: true }
             }]
         );
         // long press again lets go of the window
@@ -1610,6 +1629,20 @@ mod tests {
         assert_eq!(workspace_from_title("kliqtape").as_deref(), Some("kliqtape"));
         assert_eq!(workspace_from_title("Visual Studio Code"), None);
         assert_eq!(workspace_from_title(""), None);
+    }
+
+    #[test]
+    fn projects_take_the_colour_of_their_vs_code_profile() {
+        let mut c = controller();
+        let id = c.overview(NOW).unwrap().projects[0].project.id;
+        c.add_folder(id, "/Users/x/Developer/leitstand").unwrap();
+        // A workspace with roots inside the project folder
+        let roots = ["/Users/x/Developer/leitstand".to_string(), "/Users/x/Developer/leitstand/firmware".to_string()];
+        assert!(c.profile_color(&roots, "#4a2a6b").unwrap());
+        assert_eq!(c.overview(NOW).unwrap().projects[0].project.color, "#9e40ff");
+        assert!(!c.profile_color(&roots, "#4a2a6b").unwrap(), "same colour, nothing to do");
+        assert!(!c.profile_color(&["/Users/x/elsewhere".into()], "#6b1f26").unwrap());
+        assert!(!c.profile_color(&roots, "kaputt").unwrap());
     }
 
     #[test]

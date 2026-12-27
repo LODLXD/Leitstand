@@ -2,6 +2,15 @@
 
 Alle wichtigen Änderungen an der Mac-App. Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [SemVer](https://semver.org/lang/de/). Die Änderungen an der Firmware stehen in [../CHANGELOG.md](../CHANGELOG.md). Die App zeigt beide unter Einstellungen, Versionen.
 
+## [0.7.0] - 2026-12-27
+
+### Geändert
+
+- **VS Code nur noch über die Erweiterung:** Die App tippt nie mehr in VS Code. Bisher öffnete sie, wenn ein Tab nicht sofort gefunden wurde oder ein Projekt mit seinen Programmen endete, in jedem Fenster die Schnellsuche (Cmd+P) und tippte den Tab-Namen. Das ließ die Fenster springen. Jetzt wählt und schließt die Leitstand-Erweiterung (0.3.0) Tabs und Fenster selbst, die App holt nur noch das Fenster nach vorn
+- **A lang fragt die Erweiterung**, welcher Tab vorne ist, statt den Fenstertitel zu lesen. Der Titel enthielt je nach Einstellung Profil und App-Namen, Claude kürzt lange Namen mit „…“, dadurch fand die Taste den Tab später nicht. Gekürzte Namen findet die Erweiterung auch, wenn sie inzwischen länger sind
+- **P kurz** holt jedes Fenster des Projekts nur noch einmal nach vorn, A1 landet oben
+- **Projektfarben aus dem VS-Code-Profil:** Verbindet sich ein Fenster, übernimmt das Projekt zu seinem Ordner die Farbe des Profils (Statusleiste), für die LEDs aufgehellt. Taste, App und VS Code zeigen damit dieselbe Farbe. Die Farben der Projekt-Manager-Tags sind dieselben
+
 ## [0.6.0] - 2026-12-05
 
 ### Hinzugefügt

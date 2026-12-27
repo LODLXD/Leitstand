@@ -117,7 +117,7 @@ Die App läuft in der Menüleiste, ohne Symbol im Dock. Das Fenster öffnet sich
 
 **Versionen:** Am Ende der Einstellungen stehen die installierte App-Version, die Firmware des angeschlossenen Geräts und der Versionsverlauf von App ([companion/CHANGELOG.md](../companion/CHANGELOG.md)) und Firmware ([CHANGELOG.md](../CHANGELOG.md)). Beide Dateien werden beim Bauen in die App übernommen, sie zeigt also immer den Stand, aus dem sie gebaut wurde. Wer an der App etwas ändert, trägt es oben unter „Unveröffentlicht“ ein.
 
-![Abschnitt Versionen in den Einstellungen: App 0.6.0, Firmware 0.8.0, umschaltbarer Verlauf von Mac-App und Firmware](screenshots/app-versionen.png)
+![Abschnitt Versionen in den Einstellungen: App 0.7.0, Firmware 0.8.0, umschaltbarer Verlauf von Mac-App und Firmware](screenshots/app-versionen.png)
 
 **Lokale Signatur:** macOS bindet die Freigabe an die Signatur. Ein ad-hoc signiertes Build sieht nach jedem Update wie eine neue App aus, die Freigabe ist dann weg. Abhilfe ohne Apple-Konto: ein selbst erstelltes Zertifikat zum Signieren von Code namens „Leitstand Local Signing“ im Anmelde-Schlüsselbund (zum Beispiel mit der Schlüsselbundverwaltung: Zertifikatsassistent, Zertifikat erstellen, Typ Codesignierung). `scripts/install-local.sh` signiert damit, wenn es da ist, sonst ad-hoc. Das Zertifikat bleibt auf dem eigenen Mac und gehört nie ins Repo.
 
@@ -187,8 +187,9 @@ Die Modellauswahl am Gerät ist seit 02.12.2026 entfallen: Das Modell wählt man
 - **Gespeichert** in SQLite: Projekte auf Tasten, ihre Fenster und Agents bleiben über Neustarts, bis man sie lang drückend löst.
 - **Projekt beenden:** Timer stoppt, Taste wird frei, Fenster und Agents werden vergessen. Projekt, Ordner und Zeiten bleiben in der App. Mit „Programme schließen“ gehen die Fenster zu, bei VS Code nur der Tab des Agents.
 - **Farben** der Agents und der unteren Tasten in der Ansicht „Tasten“, die Projekttasten leuchten in der Projektfarbe.
-- **Profilname im Titel:** VS Code hängt in Fenstern mit eigenem Profil dessen Namen an den Titel an. Die Agent-Tasten lesen den Ordner aus dem Titel, deshalb in VS Code `window.title` ohne `${profileName}` setzen (für alle Profile): `${dirty}${activeEditorShort}${separator}${rootName}${separator}${appName}`. Die Projekttaste findet den Ordner auch mit Profilnamen.
-- **Grenzen:** Fenster findet die App am Titel. Ändert er sich ganz (anderer Tab im Browser), muss man neu zuordnen. Claude-Tabs in VS Code wählt sie über die Editor-Liste (Cmd+P, „edt “) und nutzt dafür kurz die Zwischenablage; währenddessen nicht tippen.
+- **Nur über die Erweiterung (seit App 0.7.0):** In VS Code wählt, zeigt und schließt die Leitstand-Erweiterung Tabs und Fenster. Die App holt nur das Fenster nach vorn (Bedienungshilfen) und tippt nie in VS Code. Ohne verbundene Erweiterung meldet eine Agent-Taste „VS-Code-Erweiterung nicht verbunden“. Beim langen Druck auf eine A-Taste fragt die App die Erweiterung nach dem Tab, der vorne ist. Profilname, App-Name oder ein mit „…“ gekürzter Claude-Name im Fenstertitel stören deshalb nicht mehr
+- **Projektfarbe aus dem Profil:** Die Erweiterung meldet die Farbe ihres Profils (`workbench.colorCustomizations`, Statusleiste, sonst Titelleiste). Die App hellt sie für die LEDs auf (gleicher Farbton, volle Helligkeit, Sättigung mindestens 75 %) und gibt sie den Projekten, deren Ordner das Fenster zeigt
+- **Grenzen:** Andere Apps findet die App am Fenstertitel; ändert er sich ganz (anderer Tab im Browser), muss man neu zuordnen. In VS Code reicht der Tab-Name, auch gekürzt
 
 ### Modell-Taste und Claude Code
 

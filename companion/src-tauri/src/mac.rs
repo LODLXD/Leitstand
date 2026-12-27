@@ -8,6 +8,8 @@ use std::process::Command;
 use leitstand_core::controller::WindowRef;
 use leitstand_core::store::{AppWindow, VSCODE};
 
+use crate::log;
+
 /// Our own bundle id: pressing a key while the Leitstand window is in front
 /// must not make that window a project or an agent.
 const SELF_ID: &str = "io.github.lodlxd.leitstand";
@@ -74,12 +76,8 @@ pub fn new_empty_window() -> Result<(), String> {
     if status.success() { Ok(()) } else { Err("VS Code ließ sich nicht öffnen. Ist es installiert?".into()) }
 }
 
-/// The frontmost window of any app: the key is pressed while the user looks
-/// at it. `None` without a window or when it is the Leitstand window.
-pub fn front_window() -> Result<Option<AppWindow>, String> {
-    // Without Accessibility, System Events still names the app but every
-    // window title comes back empty: say so instead of saving a blank window
-    let script = r#"tell application "System Events"
+/// Bundle id, name and title of the frontmost window, one per line.
+const FRONT: &str = r#"tell application "System Events"
   if not (UI elements enabled) then return "NOACCESS"
   set p to first application process whose frontmost is true
   set b to bundle identifier of p
@@ -92,7 +90,13 @@ end tell
 if b is missing value then set b to ""
 if t is missing value then set t to ""
 return b & linefeed & n & linefeed & t"#;
-    let out = osascript(script, &[])?;
+
+/// The frontmost window of any app: the key is pressed while the user looks
+/// at it. `None` without a window or when it is the Leitstand window.
+pub fn front_window() -> Result<Option<AppWindow>, String> {
+    // Without Accessibility, System Events still names the app but every
+    // window title comes back empty: say so instead of saving a blank window
+    let out = osascript(FRONT, &[])?;
     if out == "NOACCESS" {
         return Err(NO_ACCESS.into());
     }
@@ -109,29 +113,32 @@ return b & linefeed & n & linefeed & t"#;
 /// Finds a window of `app`: exact title first (two sessions can share a
 /// folder), else a title with the workspace. Windows on the current desktop
 /// are raised directly; windows on other desktops or in full screen are only
-/// reachable through the app's Window menu, which lists every window. A
-/// VS Code tab that is not in front (several Claude sessions in one window)
-/// has no window of its own: VS Code's editor list (Quick Open, "edt ")
-/// selects it, window by window, until the title matches. With `close`, the
-/// found window is closed afterwards; in VS Code only the tab.
+/// reachable through the app's Window menu, which lists every window. Tabs
+/// inside VS Code are the Leitstand extension's job: this script never
+/// types into VS Code (docs/DECISIONS.md, 05.12.2026). With `close`, the
+/// found window is closed afterwards (other apps only, see close_all).
 const FIND: &str = r#"on run argv
   set appId to item 1 of argv
   set wanted to item 2 of argv
   set ws to item 3 of argv
   set doClose to (item 4 of argv) is "close"
-  set tabSearch to (item 4 of argv) is not "raise"
   set sep to " " & (character id 8212) & " "
   set seen to {}
   tell application "System Events"
     set ps to application processes whose bundle identifier is appId
     if ps is {} then return "App laeuft nicht"
     set p to item 1 of ps
+    -- Activate first: activating after AXRaise puts the app's last used
+    -- window back on top, which hides the one just raised (the Leitstand
+    -- window has the focus at this point)
+    set frontmost of p to true
+    delay 0.15
     set best to missing value
     repeat with w in windows of p
       set t to name of w
       if t is missing value then set t to ""
       set end of seen to t
-      if wanted is not "" and t is wanted then
+      if my isWanted(t, wanted, sep) and (ws is "" or my matches(t, ws, sep)) then
         set best to w
         exit repeat
       else if best is missing value and my matches(t, ws, sep) then
@@ -142,20 +149,24 @@ const FIND: &str = r#"on run argv
       try
         set value of attribute "AXMinimized" of best to false
       end try
+      set picked to name of best
       perform action "AXRaise" of best
-      set frontmost of p to true
-      if doClose then my closeFront(p, appId)
-      return "ok"
+      try
+        set value of attribute "AXMain" of best to true
+      end try
+      if doClose then
+        my closeFront(p, appId)
+        return "ok"
+      end if
+      return my describeRaise(p, picked)
     end if
-    set frontmost of p to true
-    delay 0.15
     repeat with mb in menu bar items of menu bar 1 of p
       if name of mb is in {"Window", "Fenster"} then
         set best to missing value
         repeat with mi in menu items of menu 1 of mb
           set t to name of mi
           if t is not missing value then
-            if wanted is not "" and t is wanted then
+            if my isWanted(t, wanted, sep) and (ws is "" or my matches(t, ws, sep)) then
               set best to mi
               exit repeat
             else if best is missing value and my matches(t, ws, sep) then
@@ -164,64 +175,42 @@ const FIND: &str = r#"on run argv
           end if
         end repeat
         if best is not missing value then
+          set picked to name of best
           click best
           if doClose then
             delay 0.4
             my closeFront(p, appId)
+            return "ok"
           end if
-          return "ok"
+          return my describeRaise(p, picked)
         end if
       end if
     end repeat
   end tell
-  if appId is "com.microsoft.VSCode" and wanted is not "" and tabSearch then
-    if my vscodeTab(p, wanted) then
-      if doClose then my closeFront(p, appId)
-      return "ok"
-    end if
-  end if
   set AppleScript's text item delimiters to " | "
   return "nicht gefunden, offen: " & (seen as text)
 end run
 
--- Selects an open editor tab by its label in each VS Code window. The text
--- goes in through the clipboard (umlauts survive), which is put back after.
-on vscodeTab(p, wanted)
-  set label to wanted
-  if label ends with "…" then set label to text 1 thru -2 of label
-  set oldClip to missing value
-  try
-    set oldClip to the clipboard as text
-  end try
-  set the clipboard to ("edt " & label)
-  set found to false
+-- For the log: which window was chosen and which one is in front afterwards
+on describeRaise(p, picked)
+  delay 0.2
+  set f to ""
   tell application "System Events"
-    set frontmost of p to true
-    delay 0.1
-    repeat with w in windows of p
-      perform action "AXRaise" of w
-      delay 0.2
-      keystroke "p" using command down
-      delay 0.3
-      keystroke "v" using command down
-      delay 0.5
-      key code 36
-      delay 0.5
-      set t to ""
-      try
-        set t to name of front window of p
-      end try
-      if wanted is not "" and t is wanted then
-        set found to true
-        exit repeat
-      end if
-      key code 53
-      delay 0.1
-    end repeat
+    try
+      set f to name of front window of p
+    end try
   end tell
-  if oldClip is not missing value then set the clipboard to oldClip
-  return found
-end vscodeTab
+  return "ok" & linefeed & picked & linefeed & f
+end describeRaise
+
+-- The title is the wanted one, or starts with it: VS Code adds the folder,
+-- the profile and its own name after the tab. The caller also checks the
+-- folder, because several windows can have a tab of the same name (every
+-- new Claude chat is "Claude Code").
+on isWanted(t, wanted, sep)
+  if wanted is "" then return false
+  return t is wanted or t starts with (wanted & sep)
+end isWanted
 
 on matches(t, ws, sep)
   if ws is "" then return false
@@ -230,11 +219,6 @@ end matches
 
 on closeFront(p, appId)
   tell application "System Events"
-    if appId is "com.microsoft.VSCode" then
-      -- one window holds many sessions: close the tab, not the window
-      keystroke "w" using command down
-      return
-    end if
     try
       click (first button of front window of p whose subrole is "AXCloseButton")
     on error
@@ -245,28 +229,47 @@ end closeFront"#;
 
 fn find(w: &WindowRef, action: &str) -> Result<(), String> {
     let result = osascript(FIND, &[&w.app, &w.title, &w.workspace, action])?;
-    if result == "ok" { Ok(()) } else { Err(result) }
+    let mut lines = result.lines();
+    if lines.next() != Some("ok") {
+        return Err(result);
+    }
+    // The only proof of what a key did: the script runs with the app's
+    // Accessibility permission, nothing else can look
+    if let (Some(picked), front) = (lines.next(), lines.next().unwrap_or("")) {
+        let note = if picked == front { "ist vorne".to_string() } else { format!("NICHT vorne, dort: {front}") };
+        log(&format!("raise {picked}: {note}"));
+    }
+    Ok(())
 }
 
 /// Brings a window to the front, also when it is minimised or on another
-/// desktop. `Err` explains why not, with the open titles for the log.
-pub fn focus_window(w: &WindowRef) -> Result<(), String> {
-    find(w, "focus")
-}
-
-/// Only the window, never a search through VS Code tabs: the Leitstand
-/// extension picks the tab, or a project key just brings its windows.
+/// desktop. Only the window: in VS Code the extension has picked the tab
+/// before. `Err` explains why not, with the open titles for the log.
 pub fn raise_window(w: &WindowRef) -> Result<(), String> {
     find(w, "raise")
-}
-
-/// Several windows, the first ends on top. Returns what failed, for the log.
-pub fn raise_all(windows: &[WindowRef]) -> Vec<(String, String)> {
-    windows.iter().rev().filter_map(|w| raise_window(w).err().map(|e| (w.title.clone(), e))).collect()
 }
 
 /// Closes the windows (ending a project with its programs). An app may still
 /// ask about unsaved changes; that dialog stays for the user.
 pub fn close_all(windows: &[WindowRef]) -> Vec<(String, String)> {
     windows.iter().filter_map(|w| find(w, "close").err().map(|e| (w.title.clone(), e))).collect()
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::*;
+
+    /// AppleScript only fails when it runs, clippy does not see into the
+    /// strings. A reserved word as a handler name (`named`) once broke every
+    /// key that raises a window.
+    #[test]
+    fn apple_scripts_compile() {
+        for (name, script) in [("FRONT", FRONT), ("FIND", FIND)] {
+            let out = Command::new("/usr/bin/osacompile")
+                .args(["-o", "/dev/null", "-e", script])
+                .output()
+                .expect("osacompile runs on macOS");
+            assert!(out.status.success(), "{name}: {}", String::from_utf8_lossy(&out.stderr));
+        }
+    }
 }

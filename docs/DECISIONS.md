@@ -2,6 +2,14 @@
 
 Kurz und datiert. Neue Einträge oben. Wer eine Entscheidung ändert, schreibt einen neuen Eintrag und verweist auf den alten.
 
+## 2026-12-05: In VS Code nur die Erweiterung, die App tippt nie
+
+Ersetzt den Notweg aus „Tasten am Mac“ (30.11.2026), Claude-Tabs über die Editor-Liste (Cmd+P, „edt “) zu wählen.
+
+- **Warum:** Der Notweg sprang an, sobald ein Tab nicht sofort gefunden wurde, und beim Beenden eines Projekts mit seinen Programmen. Er holte jedes VS-Code-Fenster nach vorn, tippte und drückte Escape. Fenster sprangen, und mit wachsenden Fenstertiteln (Profil, App-Name, gekürzte Claude-Namen) traf er fast immer.
+- **Entscheidung:** Alles innerhalb von VS Code macht die Leitstand-Erweiterung: den vorderen Tab melden, Tabs zeigen und schließen, Fenster schließen. Die App holt nur noch das Fenster nach vorn. Fehlt die Erweiterung, sagt die Taste das, statt zu tippen.
+- **Projektfarben:** Die Farbe des VS-Code-Profils gilt auch für das Projekt am Leitstand, aufgehellt für die LEDs. Wer im Leitstand eine andere Farbe wählt, bekommt beim nächsten Verbinden des Fensters wieder die Profilfarbe. Bewusst so: eine Farbe pro Profil überall.
+
 ## 2026-12-05: Die App wartet beim Start nicht auf den Schlüsselbund
 
 Ergänzt „Kopplung, signierte Tastendrücke“ (2026-12-02). Noch mit Noah abzustimmen.

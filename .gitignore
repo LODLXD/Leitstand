@@ -34,3 +34,6 @@ backups/
 
 # Font tool output
 tools/font/build/
+
+# Slicer output (Bambu export log)
+hardware/keycaps/result.json

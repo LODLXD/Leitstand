@@ -182,25 +182,33 @@ fn focus_agent(state: State<Shared>, n: u8) -> Res<()> {
     })
 }
 
-/// An agent's window to the front. With the Leitstand extension in that
-/// VS Code window, the extension selects the tab (no typing); without it,
-/// the old way through Quick Open.
 /// Brings the VS Code window named `workspace` to the front.
 fn raise_vscode(workspace: &str) {
-    let w = WindowRef { app: VSCODE.into(), title: String::new(), workspace: workspace.into() };
+    let w = WindowRef { app: VSCODE.into(), title: String::new(), workspace: workspace.into(), tab: false };
     if let Err(e) = mac::raise_window(&w) {
         log(&format!("raise {workspace}: {e}"));
     }
 }
 
+/// The tab of an agent: the first part of its title, or all of it in a
+/// window without a folder.
+fn label_of(w: &WindowRef) -> String {
+    tab_label(&w.title).unwrap_or_else(|| w.title.clone())
+}
+
+/// An agent's window to the front. In VS Code only the Leitstand extension
+/// selects the tab; the app then raises the window, whose title now starts
+/// with that tab. The app never types into VS Code (docs/DECISIONS.md,
+/// 05.12.2026): without the extension the key says so instead.
 fn show_agent(w: &WindowRef) -> Result<(), String> {
-    let b = bridge();
-    if w.app != VSCODE || b.windows() == 0 {
-        return mac::focus_window(w);
+    if w.app != VSCODE {
+        return mac::raise_window(w);
     }
-    // A window without a folder has only the tab in its title. Every
-    // window is asked: the one with the tab selects it, the others say no.
-    let label = tab_label(&w.title).unwrap_or_else(|| w.title.clone());
+    let b = bridge();
+    if b.windows() == 0 {
+        return Err("VS-Code-Erweiterung nicht verbunden".into());
+    }
+    let label = label_of(w);
     // The reviewer is not a tab but Antigravity's panel
     if label == REVIEW_TAB {
         mac::raise_window(w)?;
@@ -209,10 +217,46 @@ fn show_agent(w: &WindowRef) -> Result<(), String> {
         }
         return Ok(());
     }
-    if b.show(&label) != Some(true) {
-        log(&format!("tab not found: {label}"));
+    let target = WindowRef { app: VSCODE.into(), title: label.clone(), workspace: w.workspace.clone(), tab: true };
+    if b.show(&w.workspace, &label) == Some(true) {
+        return mac::raise_window(&target);
     }
-    mac::raise_window(w)
+    // At least the window, if it can be found by its folder
+    let _ = mac::raise_window(&WindowRef { title: String::new(), ..target });
+    Err(format!("Tab {label} nicht gefunden"))
+}
+
+/// The windows of a project key, each once and without tab changes.
+fn raise_project(windows: Vec<WindowRef>) {
+    let mut seen = std::collections::HashSet::new();
+    // Agents in one VS Code window share it: raise that window once
+    let once: Vec<WindowRef> = windows
+        .into_iter()
+        .filter(|w| seen.insert(if w.app == VSCODE { (w.app.clone(), w.workspace.clone()) } else { (w.app.clone(), w.title.clone()) }))
+        .collect();
+    // The first (A1) ends on top
+    for w in once.into_iter().rev() {
+        let w = if w.app == VSCODE { WindowRef { title: label_of(&w), ..w } } else { w };
+        if let Err(e) = mac::raise_window(&w) {
+            log(&format!("raise {}: {e}", w.title));
+        }
+    }
+}
+
+/// Ending a project with its programs. VS Code through the extension (an
+/// agent's tab, or the whole project window), other apps by their close
+/// button.
+fn close_project(windows: Vec<WindowRef>) {
+    let (code, other): (Vec<_>, Vec<_>) = windows.into_iter().partition(|w| w.app == VSCODE);
+    for w in code {
+        let done = if w.tab { bridge().close_tab(&w.workspace, &label_of(&w)) } else { bridge().close_window(&w.title) };
+        if done != Some(true) {
+            log(&format!("close {}: not closed", w.title));
+        }
+    }
+    for (title, e) in mac::close_all(&other) {
+        log(&format!("close {title}: {e}"));
+    }
 }
 
 static BRIDGE: std::sync::OnceLock<bridge::Bridge> = std::sync::OnceLock::new();
@@ -551,9 +595,7 @@ fn run_mac_request(request: MacRequest, shared: &Shared) {
             }
         }
         MacRequest::FocusAll { windows } => {
-            for (title, e) in mac::raise_all(&windows) {
-                log(&format!("focus {title}: {e}"));
-            }
+            raise_project(windows);
         }
         MacRequest::Assist(action) => {
             let text = match bridge().run_front(action.name()) {
@@ -566,12 +608,17 @@ fn run_mac_request(request: MacRequest, shared: &Shared) {
             }
         }
         MacRequest::CloseAll { windows } => {
-            for (title, e) in mac::close_all(&windows) {
-                log(&format!("close {title}: {e}"));
-            }
+            close_project(windows);
         }
         MacRequest::Assign { n } => {
-            if let Ok(w) = front() {
+            if let Ok(mut w) = front() {
+                // VS Code: the extension names the tab in front; the window
+                // title is not reliable (shortened, profile, app name)
+                if let Some(win) = w.as_mut().filter(|w| w.app == VSCODE)
+                    && let Some((label, ws)) = bridge().front_tab()
+                {
+                    win.title = if ws.is_empty() { label } else { format!("{label} \u{2014} {ws}") };
+                }
                 let r = shared.lock().assign_agent(n, w.as_ref(), now(), shared.ms());
                 report("assign", r);
             }
