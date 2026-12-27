@@ -12,11 +12,14 @@ pub const PROJECTS_FILE: &str = "Library/Application Support/Code/User/globalSto
 
 /// Key colour per area tag. Saturated, because the LEDs show pale colours
 /// wrong (docs/DECISIONS.md, 29.11.2026).
+/// The colours of the VS Code profiles of the same name, made bright for
+/// the LEDs (colors::led_color of each profile's status bar). Used until a
+/// window of the project connects and reports its profile colour itself.
 const TAG_COLORS: [(&str, &str); 5] = [
-    ("Web & App", "#eab308"),
-    ("Infra & GitOps", "#ef4444"),
-    ("Hardware & System", "#a855f7"),
-    ("Unity & C#", "#22c55e"),
+    ("Web & App", "#ffba40"),
+    ("Infra & GitOps", "#ff4051"),
+    ("Hardware & System", "#9e40ff"),
+    ("Unity & C#", "#40ffa7"),
     ("GitHub & Profile", "#64748b"),
 ];
 
@@ -105,13 +108,13 @@ mod tests {
         let p = find(LIST, &roots, "/Users/x").unwrap();
         assert_eq!(p.name, "Leitstand");
         assert_eq!(p.folder, "/Users/x/Developer/leitstand");
-        assert_eq!(p.color.as_deref(), Some("#a855f7"));
+        assert_eq!(p.color.as_deref(), Some("#9e40ff"));
     }
 
     #[test]
     fn plain_folder_with_spaces_and_area_colour() {
         let p = find(LIST, &folders(&["/Users/x/Desktop/Open Source/kliqtape/"]), "/Users/x").unwrap();
-        assert_eq!((p.name.as_str(), p.color.as_deref()), ("Kliqtape", Some("#eab308")));
+        assert_eq!((p.name.as_str(), p.color.as_deref()), ("Kliqtape", Some("#ffba40")));
     }
 
     #[test]

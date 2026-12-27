@@ -6,7 +6,7 @@
 ![Arduino](https://img.shields.io/badge/Framework-Arduino-22C55E)
 ![Display](https://img.shields.io/badge/Display-DWIN_480%C3%97272-22C55E)
 ![Mac-App](https://img.shields.io/badge/Mac--App-Tauri_%C2%B7_Rust_%C2%B7_React-22C55E)
-![Tests](https://img.shields.io/badge/Tests-91_Firmware_%C2%B7_101_Mac--App-22C55E)
+![Tests](https://img.shields.io/badge/Tests-91_Firmware_%C2%B7_103_Mac--App-22C55E)
 
 > **In short (English):** A desk control panel for the Mac: an ESP32-S3 with a 4.3" DWIN display, a rotary knob, 14 mechanical keys and 26 LEDs. It shows the current project, its time and the state of up to four AI agents, and sends every key press to the Mac over USB, signed with a key shared at pairing. All logic lives in a small menu bar app (Tauri, Rust core, React UI) that tracks time per project, runs the project keys, shows Claude Code permission requests on the device and keeps everything local. Documentation is in German.
 
@@ -18,10 +18,10 @@ Der Leitstand ist ein Bedienpult für den Schreibtisch, gebaut von Aaron und Noa
 |---|---|---|
 | ![Projektliste: SQL Datenbank angewählt, Kliqtape Branding läuft weiter](docs/screenshots/ansicht-preview.png) | ![Wochenübersicht mit Balken pro Projekt](docs/screenshots/ansicht-overview.png) | ![Kritische Freigabe mit lila Rahmen: git push origin main](docs/screenshots/ansicht-critical.png) |
 
-<sub>Vorschau aus der Firmware mit erfundenen Beispieldaten (`tools/preview.sh`), Schrift angenähert. Firmware 0.8.0, Mac-App 0.6.0.</sub>
+<sub>Vorschau aus der Firmware mit erfundenen Beispieldaten (`tools/preview.sh`), Schrift angenähert. Firmware 0.8.0, Mac-App 0.7.0.</sub>
 
 > [!NOTE]
-> **Stand Dezember 2026 (Firmware 0.8.0, Mac-App 0.6.0):** Display, Drehrad, alle 14 Tasten und ihre LEDs laufen am echten Gerät. Die Mac-App erfasst Zeiten, steuert Projekte und Agents, zeigt Anfragen von Claude Code am Gerät an und ist mit ihm gekoppelt. Noch nicht angeschlossen sind der LED-Ring und der Piepser, ein Gehäuse fehlt. Siehe [Roadmap](docs/ROADMAP.md).
+> **Stand Dezember 2026 (Firmware 0.8.0, Mac-App 0.7.0):** Display, Drehrad, alle 14 Tasten und ihre LEDs laufen am echten Gerät. Die Mac-App erfasst Zeiten, steuert Projekte und Agents, zeigt Anfragen von Claude Code am Gerät an und ist mit ihm gekoppelt. Noch nicht angeschlossen sind der LED-Ring und der Piepser, ein Gehäuse fehlt. Siehe [Roadmap](docs/ROADMAP.md).
 
 ## Inhalt
 
@@ -65,7 +65,7 @@ Das ganze Protokoll steht in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 |---|---|---|
 | ![Monat mit Stunden pro Tag, darunter der Tag als Zeitstrahl](docs/screenshots/app-kalender.png) | ![Anteile der Projekte als Ring und Rangliste, darunter der Verlauf pro Tag](docs/screenshots/app-statistik.png) | ![Die 14 Tasten wie am Gerät: Agents mit ihren Fenstern, Projekte auf P1 bis P6, Farben der unteren Tasten](docs/screenshots/app-tasten.png) |
 
-<sub>Screenshots mit erfundenen Demo-Daten (`companion/scripts/screenshots.sh`). Mac-App 0.6.0, gebaut wird sie lokal, eine fertige App zum Herunterladen gibt es noch nicht.</sub>
+<sub>Screenshots mit erfundenen Demo-Daten (`companion/scripts/screenshots.sh`). Mac-App 0.7.0, gebaut wird sie lokal, eine fertige App zum Herunterladen gibt es noch nicht.</sub>
 
 - **Zeiterfassung wie mit einem Buzzer:** Drehrad wählt das Projekt, Drücken startet und stoppt. Gerät, Fenster und Menüleiste zeigen dieselbe Zeit.
 - **Kalender** mit Monatsübersicht und Zeitstrahl von 0 bis 24 Uhr, Einträge nachtragen und korrigieren.
@@ -162,7 +162,7 @@ Hochladen über die Buchse **USB**, nicht **COM**.
 cd companion
 npm ci
 npx tauri dev                    # Entwicklung
-cargo test --workspace           # Tests für den Kern
+cargo test -p leitstand-core --locked # Tests für den Kern
 npx tauri build --bundles app    # Leitstand.app bauen
 scripts/install-local.sh         # bauen, nach /Applications legen, VS-Code-Erweiterung dazu
 scripts/screenshots.sh           # Screenshots mit Demo-Daten
@@ -184,7 +184,7 @@ scripts/screenshots.sh           # Screenshots mit Demo-Daten
 
 **Firmware:** Die Version steht in `firmware/src/version.h` und oben in [CHANGELOG.md](CHANGELOG.md), beide gleich (die CI prüft das). Nach einem Merge auf `main` und grüner CI legt [release.yml](.github/workflows/release.yml) Tag und GitHub Release an, nie von Hand. Jeder CI-Lauf legt die fertige `firmware.bin` 14 Tage als Artefakt ab.
 
-**Mac-App:** eigene Version (`companion/`, derzeit 0.6.0) mit eigenem [Changelog](companion/CHANGELOG.md). Sie bekommt noch keine Tags und Releases.
+**Mac-App:** eigene Version (`companion/`, derzeit 0.7.0) mit eigenem [Changelog](companion/CHANGELOG.md). Sie bekommt noch keine Tags und Releases.
 
 | Firmware | Datum | Inhalt |
 |---|---|---|

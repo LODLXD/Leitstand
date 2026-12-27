@@ -1,10 +1,12 @@
 # Leitstand für VS Code
 
-Verbindet VS Code mit der Leitstand-App auf dem Mac. Die App holt das richtige Fenster nach vorn, die Erweiterung wählt darin den Tab und führt die wenigen Befehle aus, für die die Tasten am Gerät stehen.
+Verbindet VS Code mit der Leitstand-App auf dem Mac. Die App holt das richtige Fenster nach vorn, alles innerhalb von VS Code macht die Erweiterung: den Tab wählen, Tabs und Fenster schließen und die wenigen Befehle, für die die Tasten am Gerät stehen. Die App tippt nie in VS Code.
 
 ## Was sie macht
 
-- **Agent-Tasten A1 bis A4:** wählen den Tab einer Claude- oder Gemini-Sitzung, auch wenn mehrere im selben Fenster offen sind
+- **Agent-Tasten A1 bis A4:** lang drücken merkt sich den Tab, der vorne ist (die Erweiterung meldet ihn). Kurz drücken wählt ihn wieder, auch wenn mehrere im selben Fenster offen sind oder Claude den Namen mit „…“ gekürzt hat
+- **Projekt beenden mit Programmen:** schließt die Tabs der Agents und die Fenster des Projekts
+- **Projektfarbe:** meldet die Farbe des Profils (Statusleiste aus `workbench.colorCustomizations`), das Projekt am Leitstand übernimmt sie
 - **A4 (Prüfen):** öffnet einen neuen Chat mit Gemini in Antigravity und legt die Prüfanfrage in die Zwischenablage. Antigravity nimmt keinen Text per Befehl an, darum einfügen und abschicken
 - **Bestätigen und Abbrechen:** nehmen vorgeschlagene Änderungen von Claude oder Gemini an oder lehnen sie ab
 - **Modell-Taste:** öffnet einen neuen Chat mit Claude

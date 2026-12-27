@@ -192,10 +192,11 @@ export default function Keys({ data, run }: { data: Overview; run: Run }) {
           <dd>Drehen: Projektliste. Drücken: Timer stoppen oder starten. Lang: dieses Fenster öffnen.</dd>
         </dl>
         <p className="muted small">
-          Zuordnungen bleiben gespeichert, auch über Nacht und nach einem Neustart, bis du sie lang drückend löst. Fenster erkennt die
-          App an ihrem Titel (bei VS Code auch am Ordner). Ändert sich der Titel ganz, findet sie das Fenster nicht mehr: dann neu
-          zuweisen. Dafür braucht Leitstand einmal die Bedienungshilfen (Systemeinstellungen,
-          Datenschutz und Sicherheit, Bedienungshilfen). Satte Farben wie #00ff00 sehen auf den LEDs am besten aus.
+          Zuordnungen bleiben gespeichert, auch über Nacht und nach einem Neustart, bis du sie lang drückend löst. In VS Code merkt
+          sich ein Agent seinen Tab, die Leitstand-Erweiterung findet ihn wieder, auch wenn Claude den Namen kürzt. Andere Apps erkennt
+          die App am Fenstertitel; ändert er sich ganz, neu zuweisen. Fenster nach vorn holen braucht einmal die Bedienungshilfen
+          (Systemeinstellungen, Datenschutz und Sicherheit, Bedienungshilfen). Projekte übernehmen die Farbe ihres VS-Code-Profils.
+          Satte Farben wie #00ff00 sehen auf den LEDs am besten aus.
         </p>
       </section>
     </>

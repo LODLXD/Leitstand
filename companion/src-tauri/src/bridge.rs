@@ -37,11 +37,22 @@ struct Window {
     out: UnixStream,
 }
 
+/// What the app hands VS Code windows over to.
+fn sync_color(shared: &Shared, folders: &[String], color: &str) {
+    match shared.lock().profile_color(folders, color) {
+        Ok(true) => log(&format!("profile colour {color} for {folders:?}")),
+        Ok(false) => {}
+        Err(e) => log(&format!("profile colour: {e}")),
+    }
+}
+
 #[derive(Default)]
 struct Inner {
     windows: Vec<Window>,
     next: u64,
-    replies: HashMap<u64, Sender<bool>>,
+    replies: HashMap<u64, Sender<Value>>,
+    /// Set by start: profile colours go to the projects
+    shared: Option<Shared>,
     /// (folder, action, until): run when a window on that folder connects
     queued: Vec<(String, String, Instant)>,
 }
@@ -56,6 +67,7 @@ impl Bridge {
 
     /// Opens the socket and answers connections in the background.
     pub fn start(&self, shared: Shared) -> Result<(), String> {
+        self.lock().shared = Some(shared.clone());
         let path = socket_path().ok_or("HOME fehlt")?;
         let dir = path.parent().expect("socket has a folder");
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
@@ -114,15 +126,21 @@ impl Bridge {
         let mut inner = self.lock();
         if let Some(id) = msg["id"].as_u64() {
             if let Some(tx) = inner.replies.remove(&id) {
-                let _ = tx.send(msg["ok"].as_bool().unwrap_or(false));
+                let _ = tx.send(msg.clone());
             }
             return;
         }
+        let shared = inner.shared.clone();
         let Some(w) = inner.windows.iter_mut().find(|w| w.conn == conn) else { return };
         if msg["hello"] == "vscode" {
             w.workspace = msg["workspace"].as_str().unwrap_or("").to_string();
             w.folders = msg["folders"].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect();
             log(&format!("vscode window: {} {:?}", w.workspace, w.folders));
+            if let (Some(color), Some(shared)) = (msg["color"].as_str(), shared) {
+                let (folders, color) = (w.folders.clone(), color.to_string());
+                // Not under the bridge lock: the controller has its own
+                thread::spawn(move || sync_color(&shared, &folders, &color));
+            }
         }
         if let Some(f) = msg["focused"].as_bool() {
             w.focused = f;
@@ -131,6 +149,7 @@ impl Bridge {
             }
         }
         // A chat the model key asked for before this window was open
+        let Some(w) = inner.windows.iter().find(|w| w.conn == conn) else { return };
         let folders = w.folders.clone();
         let now = Instant::now();
         inner.queued.retain(|(_, _, until)| *until > now);
@@ -150,7 +169,12 @@ impl Bridge {
 
     /// Sends `msg` to the windows `pick` chooses; `None` without such a
     /// window, else whether one said ok.
-    fn ask(&self, pick: impl Fn(&Window) -> bool, mut msg: Value) -> Option<bool> {
+    fn ask(&self, pick: impl Fn(&Window) -> bool, msg: Value) -> Option<bool> {
+        self.ask_all(pick, msg).map(|answers| answers.iter().any(|a| a["ok"] == true))
+    }
+
+    /// Like `ask`, with the answers that came in time.
+    fn ask_all(&self, pick: impl Fn(&Window) -> bool, mut msg: Value) -> Option<Vec<Value>> {
         let (tx, rx) = mpsc::channel();
         // Request ids sent, to take back the ones nobody answered
         let mut sent = Vec::new();
@@ -176,11 +200,10 @@ impl Bridge {
             return None;
         }
         let deadline = Instant::now() + REPLY_WAIT;
-        let mut ok = false;
+        let mut answers = Vec::new();
         for _ in 0..sent.len() {
             match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
-                Ok(true) => ok = true,
-                Ok(false) => {}
+                Ok(v) => answers.push(v),
                 Err(_) => break,
             }
         }
@@ -189,7 +212,34 @@ impl Bridge {
         for id in sent {
             inner.replies.remove(&id);
         }
-        Some(ok)
+        Some(answers)
+    }
+
+    /// The tab in front of the focused VS Code window and that window's
+    /// workspace name: what an agent key remembers. Only the focused window
+    /// answers, so it does not matter which one is asked.
+    pub fn front_tab(&self) -> Option<(String, String)> {
+        let answers = self.ask_all(|_| true, json!({"cmd": "active"}))?;
+        let front = answers.iter().find(|a| a["ok"] == true)?;
+        Some((front["label"].as_str()?.to_string(), front["workspace"].as_str().unwrap_or("").to_string()))
+    }
+
+    /// Closes the tab `label` in the window of `workspace`, never in another
+    /// project's window: the same name can be open there too. Without such a
+    /// window only windows without a folder are asked.
+    pub fn close_tab(&self, workspace: &str, label: &str) -> Option<bool> {
+        let target = if self.has_workspace(workspace) { workspace } else { "" };
+        self.ask(|w| w.workspace == target, json!({"cmd": "close", "label": label}))
+    }
+
+    /// Closes the windows whose workspace name is part of `title`.
+    pub fn close_window(&self, title: &str) -> Option<bool> {
+        let parts = title_parts(title);
+        self.ask(|w| !w.workspace.is_empty() && parts.contains(&w.workspace.as_str()), json!({"cmd": "close_window"}))
+    }
+
+    fn has_workspace(&self, workspace: &str) -> bool {
+        self.lock().windows.iter().any(|w| w.workspace == workspace)
     }
 
     pub fn windows(&self) -> usize {
@@ -206,7 +256,7 @@ impl Bridge {
     /// `title`. Any part, not the last: VS Code adds the profile name after
     /// the folder ("Claude Code \u{2014} leitstand \u{2014} Web & App").
     pub fn folders_in_title(&self, title: &str) -> Option<(String, Vec<String>)> {
-        let parts: Vec<&str> = title.split(" \u{2014} ").map(|p| p.trim().trim_start_matches('\u{25cf}').trim()).collect();
+        let parts = title_parts(title);
         self.lock()
             .windows
             .iter()
@@ -214,9 +264,11 @@ impl Bridge {
             .map(|w| (w.workspace.clone(), w.folders.clone()))
     }
 
-    /// Selects the tab `label` in the window that has it.
-    pub fn show(&self, label: &str) -> Option<bool> {
-        self.ask(|_| true, json!({"cmd": "show", "label": label}))
+    /// Selects the tab `label` in the window of `workspace`. Without such a
+    /// window every one is asked: the one with the tab selects it.
+    pub fn show(&self, workspace: &str, label: &str) -> Option<bool> {
+        let known = self.has_workspace(workspace);
+        self.ask(|w| !known || w.workspace == workspace, json!({"cmd": "show", "label": label}))
     }
 
     pub fn run_in(&self, workspace: &str, action: &str) -> Option<bool> {
@@ -235,6 +287,11 @@ impl Bridge {
     pub fn queue(&self, folder: &str, action: &str) {
         self.lock().queued.push((folder.trim_end_matches('/').to_string(), action.to_string(), Instant::now() + QUEUE_FOR));
     }
+}
+
+/// The parts of a VS Code window title ("tab \u{2014} folder \u{2014} profile").
+fn title_parts(title: &str) -> Vec<&str> {
+    title.split(" \u{2014} ").map(|p| p.trim().trim_start_matches('\u{25cf}').trim()).collect()
 }
 
 /// Whether a VS Code window with these `folders` has `folder` or a folder

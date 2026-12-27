@@ -18,6 +18,9 @@ else
   echo "No local certificate: ad-hoc signature, Accessibility must be granted again after installing"
 fi
 
+# The AppleScripts only fail at run time and CI (Linux) cannot check them
+cargo test -p leitstand --locked
+
 npx tauri build --bundles app
 osascript -e 'quit app "Leitstand"' 2>/dev/null || true
 sleep 1

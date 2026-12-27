@@ -1,7 +1,9 @@
 // Leitstand bridge: each VS Code window connects to the Leitstand app over a
 // Unix socket that only this user can open (docs/COMPANION.md, "VS Code").
-// The app raises the window itself; this side picks the tab and runs the
-// few commands the device keys stand for. Nothing else is accepted.
+// The app only raises the window; everything inside VS Code happens here:
+// which tab is in front, selecting and closing tabs, closing the window and
+// the few commands the device keys stand for. The app never types into
+// VS Code. Nothing else is accepted.
 
 import * as net from "node:net";
 import * as os from "node:os";
@@ -39,7 +41,15 @@ const FOCUS_GROUP = ["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Se
   (n) => `workbench.action.focus${n}EditorGroup`,
 );
 
-type Request = { id: number; cmd: "show"; label: string } | { id: number; cmd: "run"; action: string };
+type Request =
+  | { id: number; cmd: "show"; label: string }
+  | { id: number; cmd: "close"; label: string }
+  | { id: number; cmd: "active" }
+  | { id: number; cmd: "close_window" }
+  | { id: number; cmd: "run"; action: string };
+
+/** Answer to a request: ok, plus data for `active`. */
+type Reply = { ok: boolean; label?: string; workspace?: string };
 
 let socket: net.Socket | undefined;
 let retry: NodeJS.Timeout | undefined;
@@ -54,6 +64,10 @@ export function activate(context: vscode.ExtensionContext): void {
     status,
     vscode.window.onDidChangeWindowState((s) => send({ evt: "focus", focused: s.focused })),
     vscode.workspace.onDidChangeWorkspaceFolders(() => send(hello())),
+    // A profile switch or a new colour: the app colours the project with it
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (e.affectsConfiguration("workbench.colorCustomizations")) send(hello());
+    }),
     { dispose: stop },
   );
   connect();
@@ -72,12 +86,23 @@ function stop(): void {
 function hello(): object {
   return {
     hello: "vscode",
-    version: "0.2.0",
+    version: "0.3.0",
     // The name VS Code puts in the window title, the app finds windows by it
     workspace: vscode.workspace.name ?? "",
     folders: (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath),
     focused: vscode.window.state.focused,
+    color: profileColor(),
   };
+}
+
+/** The status bar colour the profile sets (workbench.colorCustomizations),
+ * else its title bar; the app makes it bright enough for the LEDs. */
+function profileColor(): string | undefined {
+  const c = vscode.workspace.getConfiguration("workbench").get<Record<string, unknown>>("colorCustomizations") ?? {};
+  const pick = [c["statusBar.background"], c["titleBar.activeBackground"]].find(
+    (v): v is string => typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v),
+  );
+  return pick?.toLowerCase();
 }
 
 function send(msg: object): void {
@@ -119,25 +144,65 @@ async function handle(line: string): Promise<void> {
   } catch {
     return;
   }
-  let ok = false;
+  let reply: Reply = { ok: false };
   try {
-    if (req.cmd === "show") ok = await show(req.label);
-    else if (req.cmd === "run") ok = await run(req.action);
+    if (req.cmd === "show") reply = { ok: await show(req.label) };
+    else if (req.cmd === "close") reply = { ok: await close(req.label) };
+    else if (req.cmd === "active") reply = active();
+    else if (req.cmd === "close_window") {
+      await vscode.commands.executeCommand("workbench.action.closeWindow");
+      reply = { ok: true };
+    } else if (req.cmd === "run") reply = { ok: await run(req.action) };
   } catch {
-    ok = false;
+    reply = { ok: false };
   }
-  send({ id: req.id, ok });
+  send({ id: req.id, ...reply });
+}
+
+/** The tab in front of this window, what an agent key remembers. */
+function active(): Reply {
+  if (!vscode.window.state.focused) return { ok: false };
+  const label = vscode.window.tabGroups.activeTabGroup.activeTab?.label;
+  return label ? { ok: true, label, workspace: vscode.workspace.name ?? "" } : { ok: false };
+}
+
+/** Claude shortens long session names with "…"; a name saved before it got
+ * longer still finds its tab. */
+function same(tab: string, wanted: string): boolean {
+  if (tab === wanted) return true;
+  const cut = (s: string) => s.replace(/\s*…$/, "").trim();
+  const [a, b] = [cut(tab), cut(wanted)];
+  return a.length >= 8 && b.length >= 8 && (a.startsWith(b) || b.startsWith(a));
+}
+
+function findTab(label: string): { group: vscode.TabGroup; index: number } | undefined {
+  // Exact first, so two similar names never mix
+  for (const exact of [true, false]) {
+    for (const group of vscode.window.tabGroups.all) {
+      const index = group.tabs.findIndex((t) => (exact ? t.label === label : same(t.label, label)));
+      if (index >= 0) return { group, index };
+    }
+  }
+  return undefined;
+}
+
+/** Closes the tab `label` (ending a project with its programs). */
+async function close(label: string): Promise<boolean> {
+  const found = findTab(label);
+  if (found) return vscode.window.tabGroups.close(found.group.tabs[found.index]);
+  const terminal = vscode.window.terminals.find((t) => t.name === label);
+  terminal?.dispose();
+  return terminal !== undefined;
 }
 
 /** Brings the tab or terminal named `label` to the front of its window. */
 async function show(label: string): Promise<boolean> {
-  for (const group of vscode.window.tabGroups.all) {
-    const index = group.tabs.findIndex((t) => t.label === label);
-    if (index < 0) continue;
-    const focus = FOCUS_GROUP[group.viewColumn - 1];
+  const found = findTab(label);
+  if (found) {
+    const focus = FOCUS_GROUP[found.group.viewColumn - 1];
     if (focus) await vscode.commands.executeCommand(focus);
-    await vscode.commands.executeCommand("workbench.action.openEditorAtIndex", index);
-    return vscode.window.tabGroups.activeTabGroup.activeTab?.label === label;
+    await vscode.commands.executeCommand("workbench.action.openEditorAtIndex", found.index);
+    return vscode.window.tabGroups.activeTabGroup.activeTab === found.group.tabs[found.index];
   }
   // Claude Code or the Gemini CLI in a terminal
   const terminal = vscode.window.terminals.find((t) => t.name === label);
